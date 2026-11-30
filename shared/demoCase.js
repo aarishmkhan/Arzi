@@ -5,6 +5,7 @@ export const DEMO_TODAY = '2026-11-30';
 export const DEMO_STORY = {
   hi: 'Mera credit card bill 5 November ko due tha, maine 7 November ko UPI se poora pay kiya, phir bhi 1,300 rupaye late fee laga di, upar se GST bhi.',
   en: 'My credit card bill was due on 5 November. I paid it in full by UPI on 7 November, but they still charged a 1,300 rupee late fee, plus GST.',
+  hd: 'मेरा क्रेडिट कार्ड बिल 5 नवंबर को ड्यू था, मैंने 7 नवंबर को UPI से पूरा पे किया, फिर भी 1,300 रुपये लेट फ़ीस लगा दी, ऊपर से GST भी।',
 };
 
 export const DEMO_FACTS = {

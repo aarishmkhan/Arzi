@@ -19,6 +19,14 @@ let gen = 0; // bumps on every stop(); a speak() started earlier is then abandon
 let cloud = false; // server voice (OpenAI TTS) available
 let audioEl = null;
 let aborter = null;
+let listening = false; // the mic is recording: Arzi must not talk over the user
+const audioCache = new Map(); // lang|text -> Promise<Blob>, so prefetched lines play instantly
+
+/** Called by the mic. While it records, any speech is stopped and new speech is dropped. */
+export function setListening(on) {
+  listening = !!on;
+  if (listening) stop();
+}
 
 /** Use the server's voice (set when /api/health reports a TTS key). */
 export function setCloudVoice(on) {
@@ -119,8 +127,22 @@ export function stop() {
  * @param {string} text
  * @param {'hi-IN'|'en-IN'} bcp47
  */
-export async function speak(text, bcp47 = 'hi-IN') {
-  if (!text) return 'ok';
+/**
+ * Make numbers safe to read aloud: "₹1,300" → "1300 रुपये" / "1300 rupees", and
+ * no grouping commas ("18,400" → "18400"). Grouped digits inside Hindi were
+ * misread (heard "1013" for 1,300).
+ */
+export function speechText(text, bcp47 = 'hi-IN') {
+  const hi = bcp47.startsWith('hi');
+  return String(text)
+    .replace(/₹\s?(\d[\d,]*(?:\.\d+)?)/g, (_, n) => `${n.replace(/,/g, '')} ${hi ? 'रुपये' : 'rupees'}`)
+    .replace(/(\d),(?=\d{2,3}\b)/g, '$1')
+    .replace(/(\d),(?=\d)/g, '$1');
+}
+
+export async function speak(rawText, bcp47 = 'hi-IN') {
+  if (!rawText || listening) return 'ok';
+  const text = speechText(rawText, bcp47);
   stop();
   const mine = gen;
   if (cloud) {
@@ -180,15 +202,43 @@ export function chunkText(text, max = 600) {
   return out;
 }
 
-async function fetchAudio(text, lang, signal) {
-  const res = await fetch('/api/speak', {
+function getBlob(text, lang) {
+  const key = lang + '|' + text;
+  if (audioCache.has(key)) return audioCache.get(key);
+  const p = fetch('/api/speak', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, lang }),
-    signal,
+  }).then((res) => {
+    if (!res.ok) throw new Error('tts ' + res.status);
+    return res.blob();
   });
-  if (!res.ok) throw new Error('tts ' + res.status);
-  return URL.createObjectURL(await res.blob());
+  p.catch(() => audioCache.delete(key)); // only keep successes
+  audioCache.set(key, p);
+  if (audioCache.size > 120) audioCache.delete(audioCache.keys().next().value);
+  return p;
+}
+
+function abortable(p, signal) {
+  if (!signal) return p;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new DOMException('Aborted', 'AbortError'));
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+    p.then(resolve, reject);
+  });
+}
+
+async function fetchAudio(text, lang, signal) {
+  const blob = await abortable(getBlob(text, lang), signal);
+  return URL.createObjectURL(blob);
+}
+
+/** Start generating the server voice for a line now, so it plays without delay later. */
+export function prefetch(text, bcp47 = 'hi-IN') {
+  if (!cloud || !text) return;
+  const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
+  for (const c of chunkText(text)) getBlob(c, lang).catch(() => {});
 }
 
 /** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */

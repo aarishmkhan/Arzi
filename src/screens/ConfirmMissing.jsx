@@ -1,23 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import Mic from '../components/Mic.jsx';
-import { FACT_FIELDS, QUESTIONS } from '../config/strings.js';
-import { fmtDate } from '../../shared/dates.js';
-import { money } from '../../shared/engine.js';
+import { FACT_FIELDS, QUESTIONS, UI, spoken, fillText } from '../config/strings.js';
+import { money, COMPLAINT_TYPES } from '../../shared/engine.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
-import { digitGroups } from '../lib/tts.js';
+import { digitGroups, prefetch } from '../lib/tts.js';
 import { extractFacts } from '../lib/api.js';
+import { checkField, spokenDigits, numberWordsToDigits, DIGIT_FIELDS } from '../../shared/numbers.js';
+import { findDates } from '../../shared/parse.js';
+import { fmtDate } from '../../shared/dates.js';
+import { langInfo } from '../config/languages.js';
+import { QuestionBar, FieldMsg } from '../components/bits.jsx';
 
-function display(field, v, lang) {
+const YES = /^\s*(haan|ha|haa|haanji|han|hān|yes|yeah|yep|sahi|theek|thik|bilkul|ji haan|ji|हाँ|हां|हा|सही|ठीक|बिल्कुल|जी)\b/iu;
+const NO = /(\bnahi\b|\bnahin\b|\bnai\b|\bno\b|\bnope\b|नहीं|नही|ना\b)/iu;
+
+/** "haan" / "nahi" (any script) → true / false, or null if unclear. */
+export function yesNo(text) {
+  if (NO.test(text)) return false;
+  if (YES.test(text)) return true;
+  return null;
+}
+
+/** Spoken or typed answer → value for a question type, before field checks. */
+function fromSpeech(key, type, text, today) {
+  if (DIGIT_FIELDS.has(key)) return spokenDigits(text);
+  if (type === 'date') return findDates(numberWordsToDigits(text), today)[0]?.iso || '';
+  if (key === 'paymentRef' || key === 'bankComplaintNumber' || type === 'money') return numberWordsToDigits(text);
+  return text.replace(/[^\p{L}\p{M}\p{N} ,./-]/gu, '').trim();
+}
+
+function display(field, v, ctx) {
   if (v == null || v === '') return '—';
   if (field.type === 'money') return money(v);
-  if (field.type === 'date') return fmtDate(v, lang === 'hi' ? 'hi' : 'en');
-  if (field.type === 'bool') return v ? (lang === 'hi' ? 'Haan' : 'Yes') : lang === 'hi' ? 'Nahi' : 'No';
+  if (field.type === 'date') return ctx.date(v, true);
+  if (field.type === 'bool') return v ? ctx.t('yes') : ctx.t('no');
   if (field.type === 'last4') return `•••• ${v}`;
   return String(v);
 }
 
-function Editor({ field, value, onSave, lang, t }) {
+function Editor({ field, value, onSave, ctx }) {
+  const { t, L, lang, today } = ctx;
   const [v, setV] = useState(value ?? '');
+  const [err, setErr] = useState(null);
   if (field.type === 'bool')
     return (
       <div className="row">
@@ -25,26 +49,36 @@ function Editor({ field, value, onSave, lang, t }) {
         <button className="btn sm secondary" onClick={() => onSave(false)}>{t('no')}</button>
       </div>
     );
+  const save = () => {
+    if (field.type === 'money') return onSave(v === '' ? null : Number(v));
+    const r = checkField(field.key, v, { today });
+    if (!r.ok) return setErr(r.error);
+    onSave(r.value);
+  };
   const type = field.type === 'date' ? 'date' : field.type === 'money' ? 'number' : field.type === 'tel' ? 'tel' : 'text';
   return (
-    <div className="row" style={{ flexWrap: 'nowrap' }}>
-      <input
-        type={type}
-        inputMode={field.type === 'money' || field.type === 'last4' ? 'numeric' : undefined}
-        maxLength={field.type === 'last4' ? 4 : undefined}
-        value={v}
-        autoFocus
-        onChange={(e) => setV(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && onSave(field.type === 'money' ? (v === '' ? null : Number(v)) : v)}
-        aria-label={field.label[lang]}
-      />
-      <button className="btn sm" onClick={() => onSave(field.type === 'money' ? (v === '' ? null : Number(v)) : v)}>{t('save')}</button>
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <input
+          type={type}
+          inputMode={field.type === 'money' || field.type === 'last4' ? 'numeric' : undefined}
+          maxLength={field.type === 'last4' ? 4 : undefined}
+          max={field.type === 'date' ? today : undefined}
+          value={v}
+          autoFocus
+          onChange={(e) => (setV(e.target.value), setErr(null))}
+          onKeyDown={(e) => e.key === 'Enter' && save()}
+          aria-label={L(field.label)}
+        />
+        <button className="btn sm" onClick={save}>{t('save')}</button>
+      </div>
+      <FieldMsg msg={err} lang={lang} />
     </div>
   );
 }
 
 export function Confirm({ ctx }) {
-  const { t, lang, c, say, updateFacts, update, confirmed, sttReady, llmReady, today } = ctx;
+  const { t, L, lang, c, say, updateFacts, update, confirmed, sttReady, llmReady, today, onLangHint } = ctx;
   const f = c.facts;
   const [editing, setEditing] = useState(null);
   const [heard, setHeard] = useState('');
@@ -53,20 +87,23 @@ export function Confirm({ ctx }) {
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
+    const style = lang === 'en' ? 'enLong' : 'deva';
     if (f.dueDate && f.paymentDate && f.lateFee)
       say('confirm', {
-        due: fmtDate(f.dueDate, lang === 'hi' ? 'deva' : 'enLong', { year: false }),
-        paid: fmtDate(f.paymentDate, lang === 'hi' ? 'deva' : 'enLong', { year: false }),
-        fee: Number(f.lateFee).toLocaleString('en-IN'),
+        due: fmtSpoken(f.dueDate, style),
+        paid: fmtSpoken(f.paymentDate, style),
+        // Plain digits ("1300"), no grouping comma: TTS misread "1,300" inside Hindi.
+        fee: String(Math.round(Number(f.lateFee))),
       });
-  }, [f, lang, say]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Spoken reply on the confirm screen: "haan" confirms, anything else is a correction.
   async function onVoice(text) {
     setHeard(text);
-    if (/^\s*(haan|ha|haa|hān|yes|sahi|theek|ठीक|हाँ|हां|सही|ji haan|जी)\b/i.test(text) && !/nahi|नहीं|no\b/i.test(text)) return confirmed();
+    if (yesNo(text) === true) return confirmed();
     if (!llmReady) return;
-    const r = await extractFacts({ text, lang, today, facts: f, mode: 'correction' });
+    const r = await extractFacts({ text, lang: lang === 'en' ? 'en' : 'hi', today, facts: f, mode: 'correction' });
     if (r?.facts) updateFacts(Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v != null && v !== '')));
   }
 
@@ -85,7 +122,7 @@ export function Confirm({ ctx }) {
       {c.bankCandidates?.length > 1 && (
         <div className="card stack">
           <b>
-            {c.bankCandidates.map((n) => n.split(' ')[0]).join(lang === 'hi' ? ' ya ' : ' or ')}? {t('whichBank')}
+            {c.bankCandidates.map((n) => n.split(' ')[0]).join(lang === 'en' ? ' or ' : lang === 'hd' ? ' या ' : ' ya ')}? {t('whichBank')}
           </b>
           <div className="row">
             {c.bankCandidates.map((n) => (
@@ -100,14 +137,13 @@ export function Confirm({ ctx }) {
         {fields.map((fl) => (
           <div key={fl.key} className="card fact" onClick={() => editing !== fl.key && setEditing(fl.key)} style={{ cursor: 'pointer' }}>
             <div className="spacer">
-              <div className="k">{fl.label[lang] || fl.label.en}</div>
+              <div className="k">{L(fl.label)}</div>
               {editing === fl.key ? (
                 <div onClick={(e) => e.stopPropagation()}>
                   <Editor
                     field={fl}
                     value={f[fl.key]}
-                    lang={lang}
-                    t={t}
+                    ctx={ctx}
                     onSave={(v) => {
                       updateFacts({ [fl.key]: v, ...(fl.key === 'paidInFull' && v && f.billAmount ? { paidAmount: f.billAmount } : {}) });
                       setEditing(null);
@@ -115,7 +151,7 @@ export function Confirm({ ctx }) {
                   />
                 </div>
               ) : (
-                <div className="v">{display(fl, f[fl.key], lang)}</div>
+                <div className="v">{display(fl, f[fl.key], ctx)}</div>
               )}
             </div>
             {editing !== fl.key && <span className="small muted">✎</span>}
@@ -124,8 +160,8 @@ export function Confirm({ ctx }) {
       </div>
       {sttReady && (
         <div className="card stack">
-          <div className="small muted">{lang === 'hi' ? '"Haan" boliye, ya galti bataiye ("nahi, 8 November ko")' : 'Say "yes", or the correction ("no, 8 November")'}</div>
-          <Mic lang={lang} sttReady compact onText={onVoice} />
+          <div className="small muted">{t('confirmVoiceHint')}</div>
+          <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} />
           {heard && <div className="small">🗣 {heard}</div>}
         </div>
       )}
@@ -134,42 +170,179 @@ export function Confirm({ ctx }) {
   );
 }
 
+// Dates for speech: "5 नवंबर" / "5 November", without the year.
+function fmtSpoken(iso, style) {
+  return fmtDate(iso, style, { year: false });
+}
+
+const VERDICT = {
+  unassessed: {
+    title: { en: 'Arzi has no specific RBI rule for this problem yet', hi: 'Is samasya ke liye Arzi ke paas abhi koi khaas RBI niyam nahi hai', hd: 'इस समस्या के लिए अर्ज़ी के पास अभी कोई ख़ास RBI नियम नहीं है' },
+    body: {
+      en: "So Arzi can't say whether the bank was wrong. The process still applies: complain to the bank first, and if it doesn't fix it in 30 days, go to the RBI Ombudsman. Arzi will help with both.",
+      hi: 'Isliye Arzi nahi keh sakti ki bank galat tha ya nahi. Par prakriya wahi hai: pehle bank ko complaint, aur 30 din mein hal na ho toh RBI Ombudsman. Arzi dono mein madad karegi.',
+      hd: 'इसलिए अर्ज़ी नहीं कह सकती कि बैंक ग़लत था या नहीं। पर प्रक्रिया वही है: पहले बैंक को कंप्लेंट, और 30 दिन में हल न हो तो RBI ओम्बड्समैन। अर्ज़ी दोनों में मदद करेगी।',
+    },
+  },
+};
+
+/** The early verdict, shown once the deciding facts are known and before identity details are asked. */
+function Verdict({ ctx, onDone }) {
+  const { t, L, c, ev, say, update, updateFacts, go } = ctx;
+  const v = ev.verdict;
+  const days = ev.daysLate ?? 0;
+  const lines =
+    v === 'wrong'
+      ? [UI.verdictWrongTitle, fillTextObj(UI.verdictWrongBody, { days })]
+      : v === 'allowed'
+        ? [UI.verdictAllowedTitle, ev.paidEnough === false ? UI.verdictAllowedMin : fillTextObj(UI.verdictAllowedLate, { days }), UI.verdictAllowedNext]
+        : [VERDICT.unassessed.title, VERDICT.unassessed.body];
+  const spoke = useRef(false);
+  useEffect(() => {
+    if (spoke.current) return;
+    spoke.current = true;
+    say({ en: lines.map((o) => o.en).join(' '), hd: lines.map((o) => o.hd).join(' ') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const seen = (patch = {}) => (update({ verdictSeen: true, ...patch }), onDone?.());
+  const cls = v === 'wrong' ? 'green' : v === 'allowed' ? 'red' : 'amber';
+  return (
+    <div className={`card rule ${cls} stack`}>
+      <h3>{L(lines[0])}</h3>
+      {lines.slice(1).map((o, i) => (
+        <div key={i}>{L(o)}</div>
+      ))}
+      {v === 'allowed' ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <button
+            className="btn"
+            onClick={() => {
+              const fee = Number(c.facts.lateFee) || 0;
+              if (fee) updateFacts({ reliefSought: `As a goodwill gesture, waive the late fee of ${money(fee)}${c.facts.gst ? ` and the GST of ${money(c.facts.gst)} on it` : ''}.` });
+              seen({ goodwill: true });
+            }}
+          >
+            {t('verdictStill')}
+          </button>
+          <button className="btn secondary" onClick={() => (seen({ stopped: true }), go('stopped'))}>
+            {t('verdictStop')}
+          </button>
+        </div>
+      ) : (
+        <button className="btn" onClick={() => seen()}>
+          {t('verdictContinue')} →
+        </button>
+      )}
+    </div>
+  );
+}
+
+function fillTextObj(o, vars) {
+  return { en: fillText(o.en, vars), hi: fillText(o.hi, vars), hd: fillText(o.hd, vars) };
+}
+
 export function Missing({ ctx }) {
-  const { t, lang, c, ev, say, updateFacts, update, go, sttReady } = ctx;
+  const { t, L, lang, c, ev, say, updateFacts, update, go, sttReady, today, onLangHint } = ctx;
   const queue = ev.missingForBank.filter((k) => !(c.skipped || []).includes(k));
-  const key = queue[0];
+  // Only types with a rule that judges the case get a verdict card; other complaints go straight to the process questions.
+  const showVerdict = !c.verdictSeen && ev.decisiveMissing.length === 0 && (ev.verdict === 'wrong' || ev.verdict === 'allowed');
+  const key = showVerdict ? null : queue[0];
   const q = key ? QUESTIONS[key] : null;
   const [v, setV] = useState('');
+  const [err, setErr] = useState(null);
+  const [warn, setWarn] = useState(null);
+  const [help, setHelp] = useState(false);
   const asked = useRef('');
+  const answered = useRef(0);
+
+  // Generate the voice for the upcoming questions now, so each plays without delay.
+  useEffect(() => {
+    for (const k of queue.slice(0, 4)) prefetch(spoken(QUESTIONS[k], lang), langInfo(lang).ttsLang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue.join(','), lang]);
 
   useEffect(() => {
+    if (showVerdict) return;
     if (!key) {
-      go('check');
+      go('check', { replace: true });
       return;
     }
     if (asked.current !== key) {
       asked.current = key;
       setV('');
-      say(q.en, {}, q.hi_deva);
+      setErr(null);
+      setWarn(null);
+      setHelp(false);
+      say(q);
     }
-  }, [key, q, go, say]);
+  }, [key, q, go, say, showVerdict]);
 
+  if (showVerdict) return (
+    <>
+      <h2>{t('missingTitle')}</h2>
+      <Verdict ctx={ctx} />
+    </>
+  );
   if (!q) return null;
 
+  const fail = (msg) => {
+    setErr(msg);
+    say(msg);
+  };
   const answer = (val) => {
     if (val === '' || val == null) return;
-    updateFacts({ [key]: val });
+    const r = checkField(key, val, { today });
+    if (!r.ok) return fail(r.error);
+    if (r.warn && !warn) {
+      // Show the warning once; a second Save keeps the value.
+      setWarn(r.warn);
+      setV(String(r.value));
+      say(r.warn);
+      return;
+    }
+    answered.current += 1;
+    if (key === 'paidInFull' && r.value === true && c.facts.billAmount && c.facts.paidAmount == null) {
+      updateFacts({ paidInFull: true });
+    } else updateFacts({ [key]: r.value });
+  };
+  const onVoice = (tx) => {
+    setErr(null);
+    if (q.type === 'bool') {
+      const yn = yesNo(tx);
+      if (yn == null) return fail(UI.notUnderstood);
+      return answer(yn);
+    }
+    if (q.type === 'choice') {
+      const lower = tx.toLowerCase();
+      const opt = q.options.find((o) => [o.en, o.hi, o.hd].some((s) => lower.includes(String(s).toLowerCase()))) || (yesNo(tx) === false ? q.options[0] : null);
+      if (!opt) return fail(UI.notUnderstood);
+      return answer(opt.value);
+    }
+    const val = fromSpeech(key, q.type, tx, today);
+    if (q.type === 'date') {
+      if (!val) return fail(UI.notUnderstood);
+      return answer(val);
+    }
+    setV(val);
   };
   const demoAns = c.demo ? DEMO_ANSWERS[key] : undefined;
+  const total = answered.current + queue.length;
 
   return (
     <>
       <h2>{t('missingTitle')}</h2>
       <div className="card stack">
-        <div className="small muted">
-          {lang === 'hi' ? 'Sawaal' : 'Question'} · {queue.length} {lang === 'hi' ? 'baaki' : 'left'}
+        <div className="row small muted">
+          <span className="spacer">
+            {t('question')} {answered.current + 1} / {total}
+          </span>
+          <button className="linkish small" data-keep-speech onClick={() => (setHelp(true), say(q.help))}>
+            ❓ {t('dontUnderstand')}
+          </button>
         </div>
-        <h3 style={{ fontSize: '1.15rem' }}>{q[lang] || q.en}</h3>
+        <QuestionBar done={answered.current} total={total} />
+        <h3 style={{ fontSize: '1.15rem' }}>{L(q)}</h3>
+        {help && <div className="banner info small">{L(q.help)}</div>}
         {q.type === 'bool' && (
           <div className="row">
             <button className="btn" onClick={() => answer(true)}>{t('yes')}</button>
@@ -179,39 +352,64 @@ export function Missing({ ctx }) {
         {q.type === 'choice' && (
           <div className="stack">
             {q.options.map((o) => (
-              <button key={o.value} className="btn secondary" onClick={() => answer(o.value)}>{o[lang] || o.en}</button>
+              <button key={o.value} className="btn secondary" onClick={() => answer(o.value)}>{L(o)}</button>
             ))}
           </div>
         )}
-        {['text', 'date', 'tel', 'last4'].includes(q.type) && (
+        {['text', 'date', 'tel', 'last4', 'money'].includes(q.type) && (
           <>
             <input
               type={q.type === 'date' ? 'date' : q.type === 'tel' ? 'tel' : 'text'}
-              inputMode={q.type === 'last4' || key === 'paymentRef' ? 'numeric' : undefined}
-              maxLength={q.type === 'last4' ? 4 : undefined}
+              inputMode={q.type === 'last4' || q.type === 'tel' || q.type === 'money' || key === 'paymentRef' ? 'numeric' : undefined}
+              maxLength={q.type === 'last4' ? 4 : q.type === 'tel' ? 14 : undefined}
+              max={q.type === 'date' ? today : undefined}
               value={v}
-              onChange={(e) => setV(e.target.value)}
+              onChange={(e) => (setV(e.target.value), setErr(null), setWarn(null))}
               onKeyDown={(e) => e.key === 'Enter' && answer(v.trim())}
               autoFocus
             />
-            {v && /\d{6,}/.test(v) && <div className="small muted">{lang === 'hi' ? 'Check kariye' : 'Check'}: {digitGroups(v)}</div>}
+            {v && /\d{6,}/.test(v) && (
+              <div className="small muted">
+                {lang === 'en' ? 'Check' : lang === 'hd' ? 'चेक करिए' : 'Check kariye'}: {digitGroups(v)}
+              </div>
+            )}
+            <FieldMsg msg={err} lang={lang} />
+            <FieldMsg msg={warn} lang={lang} warn />
             <div className="row">
-              <button className="btn" disabled={!v.trim()} onClick={() => answer(v.trim())}>{t('save')}</button>
+              <button className="btn" disabled={!String(v).trim()} onClick={() => answer(String(v).trim())}>{t('save')}</button>
               {q.optional && (
-                <button className="btn ghost" onClick={() => update({ skipped: [...(c.skipped || []), key] })}>{t('skip')}</button>
+                <button className="btn ghost" onClick={() => ((answered.current += 1), update({ skipped: [...(c.skipped || []), key] }))}>{t('skip')}</button>
               )}
             </div>
           </>
         )}
+        {!['text', 'tel', 'last4', 'money', 'date'].includes(q.type) && <FieldMsg msg={err} lang={lang} />}
         {demoAns !== undefined && (
           <button className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => answer(demoAns)}>
             {t('useDemo')}: {typeof demoAns === 'boolean' ? (demoAns ? t('yes') : t('no')) : digitGroups(demoAns)}
           </button>
         )}
-        {sttReady && ['text', 'tel', 'last4'].includes(q.type) && (
-          <Mic lang={lang} sttReady compact onText={(tx) => setV(tx.replace(/[^\p{L}\p{N} /-]/gu, '').trim())} />
-        )}
+        {sttReady && <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} />}
       </div>
+    </>
+  );
+}
+
+/** "Stop here" after the verdict said the bank's charge looks allowed. */
+export function Stopped({ ctx }) {
+  const { t, L, ev, go, update } = ctx;
+  const type = COMPLAINT_TYPES.find((x) => x.id === ev.complaintType);
+  return (
+    <>
+      <h2>{t('stoppedTitle')}</h2>
+      <div className="card stack">
+        {type && <div className="small muted">{L(type.label)}</div>}
+        <div>{t('stoppedBody')}</div>
+      </div>
+      <button className="btn secondary" onClick={() => (update({ stopped: false, verdictSeen: false }), go('missing'))}>
+        {t('verdictStill')}
+      </button>
+      <button className="btn ghost" onClick={() => go('start')}>{t('home')}</button>
     </>
   );
 }

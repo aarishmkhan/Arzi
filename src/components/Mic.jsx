@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { transcribe } from '../lib/api.js';
-import { ui } from '../config/strings.js';
+import { ui, pick, MIC } from '../config/strings.js';
 import { langInfo } from '../config/languages.js';
-import { stop as stopSpeaking } from '../lib/tts.js';
+import { setListening } from '../lib/tts.js';
+import { detectSpokenLanguage } from '../lib/langDetect.js';
+import { runCommand } from '../lib/voiceCommands.js';
 
 // Microphone. Works two ways:
 //   - hold to talk: press, speak, release;
@@ -17,17 +19,15 @@ const END_SILENCE_MS = 2200; // tap mode: stop after this much quiet following s
 const NO_SPEECH_MS = 8000; // stop if nothing is said at all
 const MAX_MS = 90000;
 
-const T = {
-  tapToStop: { en: 'Listening… tap to stop', hi: 'Sun rahi hoon… rokne ke liye dabaiye' },
-  holdOrTap: { en: 'Hold to talk, or tap once', hi: 'Dabaa kar boliye, ya ek baar dabaiye' },
-  noSound: {
-    en: "No sound reached the microphone. Check Chrome's mic (lock icon in the address bar) and your system input device.",
-    hi: 'Mic tak koi awaaz nahi pahunchi. Chrome ka mic (address bar mein lock icon) aur computer ka input device check kariye.',
-  },
-};
-const tt = (k, lang) => T[k][lang] || T[k].en;
+const tt = (k, lang) => pick(MIC[k], lang);
 
-export default function Mic({ lang, sttReady, onText, onUnclear, compact = false }) {
+/**
+ * onText(text, result)      what was heard (Roman Hindi in 'hi' mode, Devanagari in 'hd')
+ * onUnclear()               nothing usable was heard (the parent may also speak a prompt)
+ * onLangHint(code)          the user seems to be speaking another language than the mode
+ * If onUnclear is not given, the mic shows the "say it again or type" message itself.
+ */
+export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, compact = false }) {
   const [state, setState] = useState('idle'); // idle | starting | rec | busy
   const [mode, setMode] = useState('hold'); // hold | tap
   const [level, setLevel] = useState(0);
@@ -43,15 +43,16 @@ export default function Mic({ lang, sttReady, onText, onUnclear, compact = false
     s.ctx?.close?.().catch(() => {});
     r.current = {};
     setLevel(0);
+    setListening(false);
   }
 
   async function begin() {
     setErr('');
-    stopSpeaking(); // don't record Arzi's own voice
+    setListening(true); // stop Arzi talking and keep it quiet while recording
     setState('starting');
     const s = (r.current = { pressedAt: Date.now(), released: false, heard: false, maxLevel: 0, chunks: [] });
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot record audio here (it needs https or localhost).');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error(tt('cantRecord', lang));
       s.stream = await navigator.mediaDevices.getUserMedia({
         audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, channelCount: 1 },
       });
@@ -71,7 +72,7 @@ export default function Mic({ lang, sttReady, onText, onUnclear, compact = false
     } catch (ex) {
       cleanup();
       setState('idle');
-      setErr(ex?.name === 'NotAllowedError' ? (lang === 'hi' ? 'Mic ki permission nahi mili. Address bar ke lock icon se allow kariye.' : 'Microphone permission denied. Allow it from the lock icon in the address bar.') : ex?.name === 'NotFoundError' ? (lang === 'hi' ? 'Koi microphone nahi mila.' : 'No microphone found.') : String(ex?.message || ex));
+      setErr(ex?.name === 'NotAllowedError' ? tt('denied', lang) : ex?.name === 'NotFoundError' ? tt('none', lang) : String(ex?.message || ex));
     }
   }
 
@@ -122,18 +123,22 @@ export default function Mic({ lang, sttReady, onText, onUnclear, compact = false
       setErr(tt('noSound', lang));
       return;
     }
+    const unclear = () => (onUnclear ? onUnclear() : setErr(ui('notUnderstood', lang)));
     if (ms < 500 || blob.size < 1500 || (s.ctx && s.maxLevel < 0.012)) {
       setState('idle');
-      onUnclear?.();
+      unclear();
       return;
     }
     setState('busy');
-    const res = await transcribe(blob, langInfo(lang).sttHint);
+    const res = await transcribe(blob, langInfo(lang).sttHint, lang === 'hd' ? 'deva' : 'roman');
     setState('idle');
     if (res.keyNotSet) return setErr(ui('keyNotSet', lang));
     if (res.error) return setErr(res.message || res.error);
     const text = (res.text || '').trim();
-    if (!text || res.unclear) return onUnclear?.();
+    if (!text || res.unclear) return unclear();
+    if (runCommand(res.original || text) || runCommand(text)) return; // "speak in English", "Koi jawab nahi aaya"
+    const heard = detectSpokenLanguage(res.original || text);
+    if (onLangHint && heard && heard !== (lang === 'en' ? 'en' : 'hi')) onLangHint(heard);
     onText(text, res);
   }
 

@@ -126,3 +126,24 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: .88rem
 .speak { border: 0; background: #fff; border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: .85rem; }
 .meter { width: 160px; height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--accent); transition: width .1s linear; }
+
+/* back button, three-way language toggle */
+.backbtn { border: 0; background: rgba(255,255,255,.14); color: #fef3c7; border-radius: 999px; width: 32px; height: 32px; font-size: 1.05rem; cursor: pointer; flex: none; }
+.toggle button { padding: 5px 9px; }
+
+/* named progress stages */
+.stages { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
+.stages li { flex: 1; display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); padding: 6px 8px; border-radius: 10px; background: var(--grey-bg); }
+.stages li .dot { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .72rem; background: #fff; border: 1.5px solid var(--line); flex: none; }
+.stages li.now { background: var(--green-bg); color: var(--brand); font-weight: 700; }
+.stages li.now .dot { border-color: var(--brand); color: var(--brand); }
+.stages li.done .dot { background: var(--brand); border-color: var(--brand); color: #fff; }
+.stages li .name { line-height: 1.2; }
+
+/* per-question mini bar */
+.qbar { display: flex; gap: 4px; }
+.qbar span { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.qbar span.on { background: var(--brand); }
+.qbar span.now { background: var(--amber); }
+
+textarea.letter-edit { min-height: 320px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; white-space: pre-wrap; }

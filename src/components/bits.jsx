@@ -1,22 +1,18 @@
 import { useEffect, useState } from 'react';
 import { onSpeakingChange, isSpeaking, stop } from '../lib/tts.js';
-import { ui } from '../config/strings.js';
+import { ui, pick, PILLS } from '../config/strings.js';
 
-export function StatusPill({ status, lang }) {
-  const label = {
-    red: { en: 'Problem', hi: 'Galat' },
-    amber: { en: 'To do', hi: 'Karna hai' },
-    green: { en: 'OK', hi: 'Theek' },
-    grey: { en: 'Later', hi: 'Baad mein' },
-  }[status] || { en: status, hi: status };
-  return <span className={`pill ${status}`}>{label[lang] || label.en}</span>;
+/** Status label. For the late-fee rule it says whose favour the rule is in. */
+export function StatusPill({ status, lang, check }) {
+  const set = PILLS[check] || PILLS.default;
+  return <span className={`pill ${status}`}>{pick(set[status] || { en: status }, lang)}</span>;
 }
 
 export function SpeakButton({ lang, onSpeak }) {
   const [on, setOn] = useState(isSpeaking());
   useEffect(() => onSpeakingChange(setOn), []);
   return (
-    <button type="button" className="speak" onClick={() => (on ? stop() : onSpeak())}>
+    <button type="button" className="speak" data-keep-speech onClick={() => (on ? stop() : onSpeak())}>
       {on ? ui('stop', lang) : ui('readAloud', lang)}
     </button>
   );
@@ -57,13 +53,40 @@ export function CopyShare({ text, title, lang }) {
   );
 }
 
-export function Progress({ step }) {
-  const total = 7;
+/**
+ * Where the user is, in three stages they can understand:
+ *   1. Your story (story, confirm, questions)  2. Rule check  3. What to do (today, letter, Ombudsman)
+ * Questions show their own count on the question card, not here.
+ */
+export const STAGE_OF = { story: 0, confirm: 0, missing: 0, check: 1, today: 2, letter: 2, omb: 2 };
+
+export function Progress({ stage, lang }) {
+  const names = ['stageStory', 'stageCheck', 'stageAct'];
   return (
-    <div className="steps" aria-hidden="true">
+    <ol className="stages" aria-label="Progress">
+      {names.map((k, i) => (
+        <li key={k} className={i < stage ? 'done' : i === stage ? 'now' : ''} aria-current={i === stage ? 'step' : undefined}>
+          <span className="dot">{i < stage ? '✓' : i + 1}</span>
+          <span className="name">{ui(k, lang)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Mini progress for the question card: one segment per question in this run. */
+export function QuestionBar({ done, total }) {
+  return (
+    <div className="qbar" aria-hidden="true">
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={i < step ? 'on' : ''} />
+        <span key={i} className={i < done ? 'on' : i === done ? 'now' : ''} />
       ))}
     </div>
   );
+}
+
+/** Field error / warning in the current mode's words. */
+export function FieldMsg({ msg, lang, warn }) {
+  if (!msg) return null;
+  return <div className={`banner small ${warn ? 'warn' : 'err'}`} role="alert">{pick(msg, lang)}</div>;
 }

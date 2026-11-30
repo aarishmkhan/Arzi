@@ -61,7 +61,8 @@ apiRouter.post(
       const raw = await transcribeAudio(req.body, req.headers['content-type'], lang);
       if (looksUnreliable(raw)) return res.json({ text: '', unclear: true });
       const masked = maskSensitive(raw);
-      const roman = lang === 'hi' ? await toRoman(masked.text) : null;
+      // Hindi (Roman) mode shows Roman script; Hindi (Devanagari) mode keeps the original.
+      const roman = lang === 'hi' && req.query.script !== 'deva' ? await toRoman(masked.text) : null;
       res.json({ text: roman || masked.text, original: masked.text, masked: masked.found });
     } catch (e) {
       fail(res, e);
@@ -144,12 +145,22 @@ export function amountsAreKnown(draft, facts) {
 // POST /api/draft  { kind: "bank"|"omb", facts, evaluation, template: {en, hi} }
 apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb' }), async (req, res) => {
   if (!hasLlmKey()) return keyNotSet(res, 'LLM');
-  const { kind, facts, evaluation, template } = req.body || {};
+  const { kind, facts, evaluation, template, instruction, current } = req.body || {};
   if (!facts || !evaluation) return res.status(400).json({ error: 'bad_request' });
   try {
     const r = await chatJSON(
       DRAFT_SYSTEM,
-      { kind: kind === 'omb' ? 'omb' : 'bank', facts, rules: evaluation.rules, timeline: evaluation.timeline, today: evaluation.today, template },
+      {
+        kind: kind === 'omb' ? 'omb' : 'bank',
+        facts,
+        rules: evaluation.rules,
+        timeline: evaluation.timeline,
+        today: evaluation.today,
+        template,
+        // The user's own request for a change ("make it shorter"), and the letter as it is now.
+        ...(typeof instruction === 'string' && instruction.trim() ? { instruction: maskSensitive(instruction.trim().slice(0, 600)).text } : {}),
+        ...(typeof current === 'string' && current.trim() ? { current: maskSensitive(current.slice(0, 8000)).text } : {}),
+      },
       { temperature: 0.2, maxTokens: 2500 },
     );
     const en = STR(r?.en, 8000);

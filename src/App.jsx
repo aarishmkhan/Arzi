@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import rulesBook from '../shared/rules.json';
 import banksDoc from '../shared/banks.json';
-import { evaluate, fill } from '../shared/engine.js';
+import { evaluate } from '../shared/engine.js';
 import { addDays, diffDays, fmtDate, todayISO } from '../shared/dates.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { parseStory } from '../shared/parse.js';
 import { defaultRelief } from '../shared/templates.js';
 import { DEMO_FACTS, DEMO_STORY, DEMO_TODAY, DEMO_ANSWERS } from '../shared/demoCase.js';
-import { SAY, ui } from './config/strings.js';
+import { SAY, UI, ui, pick, spoken, fillText } from './config/strings.js';
 import { LANGUAGES, DEFAULT_LANG, langInfo } from './config/languages.js';
-import { speak, stop, setCloudVoice } from './lib/tts.js';
-import { saveCase, newId } from './lib/storage.js';
+import { speak, stop, setCloudVoice, prefetch } from './lib/tts.js';
+import { saveCase, newId, getCase, setCurrentId, getCurrentId } from './lib/storage.js';
 import { getHealth, extractFacts } from './lib/api.js';
-import { Start, Story, Confirm, Missing, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
-import { Progress } from './components/bits.jsx';
+import { setCommandHandler } from './lib/voiceCommands.js';
+import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
+import { Progress, STAGE_OF } from './components/bits.jsx';
 
 export const EMPTY_FACTS = {
   product: 'credit_card',
+  complaintKind: '', // 'late_fee' when the story is about a late fee (from its words)
   issuer: '',
   cardLast4: '',
   billAmount: null,
@@ -45,7 +47,8 @@ export const EMPTY_FACTS = {
   outsidePurview: false,
 };
 
-const STEP_INDEX = { story: 1, confirm: 2, missing: 3, check: 4, today: 5, letter: 6, omb: 7 };
+const SCREENS = { start: Start, story: Story, confirm: Confirm, missing: Missing, stopped: Stopped, check: Checklist, today: Today, letter: Letter, omb: Ombudsman, cases: Cases };
+const NEEDS_CASE = new Set(['story', 'confirm', 'missing', 'stopped', 'check', 'today', 'letter', 'omb']);
 const STRING_FIELDS = ['issuer', 'paymentMode', 'paymentRef', 'bankComplaintNumber', 'reliefSought', 'storySummary', 'name', 'address', 'email'];
 
 function sanitizeFacts(patch) {
@@ -58,29 +61,48 @@ function sanitizeFacts(patch) {
       found = found.concat(m.found);
     }
   }
-  if (out.cardLast4 != null) out.cardLast4 = last4(out.cardLast4);
+  if (out.cardLast4 != null) {
+    const d = last4(out.cardLast4);
+    out.cardLast4 = d.length === 4 ? d : ''; // never keep 1-3 digits as "the last 4"
+  }
   if (out.mobile != null) out.mobile = String(out.mobile).replace(/[^\d+]/g, '').slice(-13);
   return { facts: out, found };
 }
 
+const hashScreen = () => {
+  const s = (window.location.hash || '').replace(/^#\/?/, '');
+  return SCREENS[s] ? s : null;
+};
+
 export default function App() {
   const [lang, setLang] = useState(() => {
     try {
-      return localStorage.getItem('arzi.lang') || DEFAULT_LANG;
+      const v = localStorage.getItem('arzi.lang');
+      return LANGUAGES.some((l) => l.code === v) ? v : DEFAULT_LANG;
     } catch {
       return DEFAULT_LANG;
     }
   });
+  // On reload, come back to the same complaint and screen.
+  const restored = useRef(null);
+  if (restored.current === null) {
+    const s = hashScreen();
+    const id = getCurrentId();
+    const saved = id ? getCase(id) : null;
+    restored.current = s && (!NEEDS_CASE.has(s) || saved) ? { screen: s, c: NEEDS_CASE.has(s) ? saved : null } : { screen: 'start', c: null };
+  }
   const [health, setHealth] = useState(null);
-  const [screen, setScreen] = useState('start');
-  const [c, setC] = useState(null);
+  const [screen, setScreen] = useState(restored.current.screen);
+  const [c, setC] = useState(restored.current.c);
   const [toast, setToast] = useState('');
   const [maskWarn, setMaskWarn] = useState(false);
+  const [langHint, setLangHint] = useState(null); // 'en' | 'hi' when the user seems to speak the other language
 
   useEffect(() => {
     getHealth().then((h) => {
       setHealth(h);
       setCloudVoice(!!h?.tts?.keySet);
+      if (h?.tts?.keySet) for (const l of ['en', 'hd']) prefetch(spoken(SAY.greet, l), langInfo(l).ttsLang);
     });
   }, []);
   useEffect(() => {
@@ -89,42 +111,77 @@ export default function App() {
     } catch {
       /* ignore */
     }
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === 'en' ? 'en' : 'hi';
   }, [lang]);
   useEffect(() => {
-    if (c) saveCase(c);
+    if (c) {
+      saveCase(c);
+      setCurrentId(c.id); // remembered for "continue your last complaint" after a reload
+    }
   }, [c]);
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (c && NEEDS_CASE.has(screen) && c.screen !== screen) setC((prev) => (prev ? { ...prev, screen } : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
+
+  // Browser history: each screen is an entry, so Back goes to the previous screen.
+  useEffect(() => {
+    window.history.replaceState({ screen }, '', `#/${screen}`);
+    const onPop = (e) => {
+      stop();
+      const s = e.state?.screen || hashScreen() || 'start';
+      setScreen(s);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Arzi stops talking as soon as the user types or taps something.
+  useEffect(() => {
+    const quiet = (e) => {
+      if (e.target?.closest?.('[data-keep-speech]')) return;
+      stop();
+    };
+    document.addEventListener('input', quiet, true);
+    document.addEventListener('pointerdown', quiet, true);
+    return () => {
+      document.removeEventListener('input', quiet, true);
+      document.removeEventListener('pointerdown', quiet, true);
+    };
+  }, []);
 
   const sttReady = !!health?.stt?.keySet;
   const llmReady = !!health?.llm?.keySet;
   const today = c ? addDays(c.baseToday, c.simDays || 0) : todayISO();
   const ev = useMemo(() => (c ? evaluate(c.facts, rulesBook, today) : null), [c, today]);
+  const info = langInfo(lang);
 
   const flash = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3500);
   }, []);
 
-  /** Speak a line in the current language. hi → Devanagari with hi-IN voice. */
+  /**
+   * Speak in the current mode. `what` is a SAY key, an {en, hi, hd} object, or
+   * a ready string. Both Hindi modes speak the Devanagari (hd) version.
+   */
   const say = useCallback(
-    (textEnOrKey, vars = {}, devaText) => {
-      const info = langInfo(lang);
-      let text;
-      if (SAY[textEnOrKey]) text = fill(lang === 'hi' ? SAY[textEnOrKey].hi_deva : SAY[textEnOrKey].en, vars);
-      else text = lang === 'hi' ? devaText || textEnOrKey : textEnOrKey;
+    (what, vars = {}) => {
+      const obj = typeof what === 'string' && SAY[what] ? SAY[what] : what;
+      const text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
       speak(text, info.ttsLang).then((res) => {
         if (res === 'novoice') flash(ui('noVoice', lang));
       });
     },
-    [lang, flash],
+    [lang, info.ttsLang, flash],
   );
 
-  const go = useCallback((s) => {
+  const go = useCallback((s, { replace = false } = {}) => {
     stop();
     setScreen(s);
+    window.history[replace ? 'replaceState' : 'pushState']({ screen: s }, '', `#/${s}`);
   }, []);
 
   const update = useCallback((patch) => setC((prev) => ({ ...prev, ...patch })), []);
@@ -148,12 +205,15 @@ export default function App() {
       createdAt: new Date().toISOString(),
       baseToday: demo ? DEMO_TODAY : todayISO(),
       simDays: 0,
-      story: demo ? DEMO_STORY[lang] || DEMO_STORY.hi : '',
+      story: demo ? DEMO_STORY[lang === 'en' ? 'en' : 'hi'] : '',
       facts: demo ? { ...DEMO_FACTS } : { ...EMPTY_FACTS },
       bankCandidates: [],
       skipped: [],
       extractedBy: demo ? 'demo' : null,
+      verdictSeen: false,
+      stopped: false,
       ai: {},
+      edits: {},
     };
   }
 
@@ -174,7 +234,8 @@ export default function App() {
     setMaskWarn(false);
     setC(saved);
     const e = evaluate(saved.facts, rulesBook, addDays(saved.baseToday, saved.simDays || 0));
-    go(e.step === 'ombudsman' || e.step === 'wait' ? 'omb' : saved.extractedBy ? 'check' : 'story');
+    const fallback = e.step === 'ombudsman' || e.step === 'wait' ? 'omb' : saved.extractedBy ? 'check' : 'story';
+    go(saved.screen && NEEDS_CASE.has(saved.screen) ? saved.screen : fallback);
   }
 
   /** Story text (typed or transcribed) → facts → confirm cards. */
@@ -190,14 +251,14 @@ export default function App() {
     let by = 'parser';
     let shownStory = text;
     if (llmReady) {
-      const r = await extractFacts({ text, lang, today, facts: c.facts });
+      const r = await extractFacts({ text, lang: lang === 'en' ? 'en' : 'hi', today, facts: c.facts });
       if (r && r.facts && !r.error && !r.keyNotSet) {
         facts = Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v != null && v !== ''));
         by = 'ai';
         candidates = r.bankCandidates || [];
-        if (r.storyRoman && /[\u0900-\u097F]/.test(text)) shownStory = r.storyRoman;
-        if (r.relativeDates?.length)
-          flash(lang === 'hi' ? `"${r.relativeDates[0]}": kripya exact tareekh bataiye.` : `"${r.relativeDates[0]}": please give the exact date.`);
+        // Roman Hindi mode shows Roman script; Devanagari mode keeps what was said.
+        if (lang === 'hi' && r.storyRoman && /[ऀ-ॿ]/.test(text)) shownStory = r.storyRoman;
+        if (r.relativeDates?.length) flash(fillText(pick(UI.exactDate, lang), { phrase: r.relativeDates[0] }));
       } else if (r?.error) {
         flash(r.message || r.error);
       }
@@ -220,14 +281,14 @@ export default function App() {
     go('confirm');
   }
 
-  /** After the confirm cards: fill default relief and move on. */
+  /** After the confirm cards: fill default relief, then ask what is still needed (deciding facts first). */
   function confirmed() {
     if (!c.facts.reliefSought) {
       const r = defaultRelief(c.facts, ev);
       if (r) updateFacts({ reliefSought: r });
     }
     const missing = ev.missingForBank.filter((k) => !(c.skipped || []).includes(k));
-    go(missing.length ? 'missing' : 'check');
+    go(missing.length || !c.verdictSeen ? 'missing' : 'check');
   }
 
   function noteMasked(found) {
@@ -260,9 +321,52 @@ export default function App() {
     go('omb');
   }
 
+  /** The user seems to speak another language than the chosen mode: offer to switch, once per case. */
+  const onLangHint = useCallback(
+    (code) => {
+      if (langHint || c?.langHintShown) return;
+      setLangHint(code);
+      if (c) setC((prev) => ({ ...prev, langHintShown: true }));
+      const obj = code === 'en' ? SAY.speakingEnglish : SAY.speakingHindi;
+      speak(spoken(obj, code === 'en' ? 'en' : 'hd'), code === 'en' ? 'en-IN' : 'hi-IN');
+    },
+    [langHint, c],
+  );
+
+  // Spoken commands (see lib/voiceCommands.js). Returns true when it acted.
+  const commandRef = useRef(null);
+  commandRef.current = (cmd) => {
+    if (cmd === 'toEnglish') {
+      if (lang !== 'en') setLang('en');
+      setLangHint(null);
+      speak(spoken(SAY.switched, 'en'), 'en-IN');
+      return true;
+    }
+    if (cmd === 'toHindi') {
+      if (lang === 'en') setLang('hi');
+      setLangHint(null);
+      speak(spoken(SAY.switched, 'hd'), 'hi-IN');
+      return true;
+    }
+    if (cmd === 'noReply' && c && ev && ['letter', 'today', 'omb'].includes(screen)) {
+      // Demo: jump past the bank's 30 days. Real case: the dates decide; say where things stand.
+      if (c.demo || ev.step === 'complain') simulate31();
+      else if (ev.step === 'wait') say('todayWait', { date: fmtDate(ev.timeline.deadline, lang === 'en' ? 'enLong' : 'deva') });
+      else go('omb');
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    setCommandHandler((cmd) => commandRef.current?.(cmd));
+    return () => setCommandHandler(null);
+  }, []);
+
   const ctx = {
     lang,
     t: (k) => ui(k, lang),
+    L: (o) => pick(o, lang),
+    date: (iso, long) => fmtDate(iso, long ? info.dateLong : info.dateStyle),
     say,
     go,
     c,
@@ -282,30 +386,52 @@ export default function App() {
     markSent,
     noteMasked,
     simulate31,
+    onLangHint,
     banksDoc,
   };
 
-  const Screen = { start: Start, story: Story, confirm: Confirm, missing: Missing, check: Checklist, today: Today, letter: Letter, omb: Ombudsman, cases: Cases }[screen] || Start;
+  const Screen = (NEEDS_CASE.has(screen) && !c ? null : SCREENS[screen]) || Start;
+  const stage = STAGE_OF[screen];
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand" onClick={() => go('start')} title="Home">
-          Arzi <span className="deva">अर्ज़ी</span>
+        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          {screen !== 'start' && (
+            <button className="backbtn" aria-label={ui('back', lang)} title={ui('back', lang)} onClick={() => window.history.back()}>
+              ←
+            </button>
+          )}
+          <div className="brand" onClick={() => go('start')} title="Home">
+            Arzi <span className="deva">अर्ज़ी</span>
+          </div>
         </div>
         <div className="toggle" role="group" aria-label="Language">
           {LANGUAGES.map((l) => (
-            <button key={l.code} className={lang === l.code ? 'on' : ''} onClick={() => (stop(), setLang(l.code))}>
+            <button key={l.code} className={lang === l.code ? 'on' : ''} title={l.name} onClick={() => (stop(), setLangHint(null), setLang(l.code))}>
               {l.label}
             </button>
           ))}
         </div>
       </header>
       <main className="screen">
-        {STEP_INDEX[screen] && <Progress step={STEP_INDEX[screen]} />}
+        {stage != null && c && <Progress stage={stage} lang={lang} />}
+        {langHint && (
+          <div className="banner info small stack" role="alert" style={{ gap: 6 }}>
+            <div>{pick(langHint === 'en' ? UI.speakingEnglish : UI.speakingHindi, langHint === 'en' ? 'en' : lang === 'en' ? 'hi' : lang)}</div>
+            <div className="row">
+              <button className="btn sm" onClick={() => (setLang(langHint === 'en' ? 'en' : 'hi'), setLangHint(null))}>
+                {pick(UI.switchYes, langHint === 'en' ? 'en' : 'hi')}
+              </button>
+              <button className="btn sm ghost" onClick={() => setLangHint(null)}>
+                {ui('switchNo', lang)}
+              </button>
+            </div>
+          </div>
+        )}
         {c && screen !== 'start' && screen !== 'cases' && (c.demo || c.simDays > 0) && (
           <div className="banner demo small">
-            {c.simDays > 0 ? ui('simulatedDate', lang) : ui('demoDate', lang)}: {fmtDate(today, lang === 'hi' ? 'hi' : 'en')}
+            {c.simDays > 0 ? ui('simulatedDate', lang) : ui('demoDate', lang)}: {fmtDate(today, info.dateLong)}
             {c.demo ? ' · Demo Bank (sample)' : ''}
           </div>
         )}
