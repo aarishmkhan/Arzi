@@ -1,0 +1,31 @@
+{
+  "name": "arzi",
+  "version": "0.1.0",
+  "description": "Arzi: voice-first assistant for banking complaints in India",
+  "scripts": {
+    "test": "node --test tests/",
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aarishmkhan/arzi.git"
+  },
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/aarishmkhan/arzi/issues"
+  },
+  "homepage": "https://github.com/aarishmkhan/arzi#readme",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "express": "^4.22.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.0"
+  }
+}

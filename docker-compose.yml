@@ -1,0 +1,19 @@
+services:
+  arzi:
+    build: .
+    image: arzi:latest
+    ports:
+      - "3000:3000"
+    # Every key is optional. The app starts and the full demo works with none of them.
+    # If a .env file exists next to this file, Compose reads these values from it;
+    # if it doesn't, they are empty and features that need a key say "key not set".
+    environment:
+      - PORT=3000
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - STT_API_KEY=${STT_API_KEY:-}
+      - STT_BASE_URL=${STT_BASE_URL:-}
+      - STT_MODEL=${STT_MODEL:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+    restart: unless-stopped
