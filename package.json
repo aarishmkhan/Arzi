@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Arzi: voice-first assistant for banking complaints in India",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "dev": "vite",
     "build": "vite build",
     "start": "node server/index.js"

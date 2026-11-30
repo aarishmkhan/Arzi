@@ -1,0 +1,26 @@
+{
+  "note": "Names used to recognise the bank or card issuer in what the user says. Short codes are matched with a one-letter tolerance, so 'HDFC' vs 'IDFC' is asked back to the user.",
+  "banks": [
+    { "name": "HDFC Bank", "code": "HDFC", "aliases": ["hdfc", "एचडीएफसी"] },
+    { "name": "IDFC FIRST Bank", "code": "IDFC", "aliases": ["idfc", "idfc first", "आईडीएफसी"] },
+    { "name": "ICICI Bank", "code": "ICICI", "aliases": ["icici", "आईसीआईसीआई"] },
+    { "name": "State Bank of India / SBI Card", "code": "SBI", "aliases": ["sbi", "sbi card", "state bank", "एसबीआई", "स्टेट बैंक"] },
+    { "name": "Axis Bank", "code": "AXIS", "aliases": ["axis", "एक्सिस"] },
+    { "name": "Kotak Mahindra Bank", "code": "KOTAK", "aliases": ["kotak", "कोटक"] },
+    { "name": "IndusInd Bank", "code": "INDUSIND", "aliases": ["indusind", "indus ind", "इंडसइंड"] },
+    { "name": "Yes Bank", "code": "YES", "aliases": ["yes bank", "यस बैंक"] },
+    { "name": "RBL Bank", "code": "RBL", "aliases": ["rbl", "आरबीएल"] },
+    { "name": "AU Small Finance Bank", "code": "AU", "aliases": ["au bank", "au small finance", "एयू बैंक"] },
+    { "name": "Federal Bank", "code": "FEDERAL", "aliases": ["federal bank", "फ़ेडरल"] },
+    { "name": "Bank of Baroda / BOBCARD", "code": "BOB", "aliases": ["bank of baroda", "bob", "bobcard", "बैंक ऑफ़ बड़ौदा", "बड़ौदा"] },
+    { "name": "Punjab National Bank", "code": "PNB", "aliases": ["pnb", "punjab national", "पीएनबी"] },
+    { "name": "Canara Bank", "code": "CANARA", "aliases": ["canara", "केनरा"] },
+    { "name": "Union Bank of India", "code": "UNION", "aliases": ["union bank", "यूनियन बैंक"] },
+    { "name": "Bank of India", "code": "BOI", "aliases": ["bank of india", "boi"] },
+    { "name": "Indian Bank", "code": "INDIAN", "aliases": ["indian bank", "इंडियन बैंक"] },
+    { "name": "Standard Chartered", "code": "SCB", "aliases": ["standard chartered", "स्टैंडर्ड चार्टर्ड"] },
+    { "name": "HSBC", "code": "HSBC", "aliases": ["hsbc", "एचएसबीसी"] },
+    { "name": "American Express", "code": "AMEX", "aliases": ["amex", "american express", "अमेरिकन एक्सप्रेस"] },
+    { "name": "Demo Bank", "code": "DEMO", "aliases": ["demo bank"] }
+  ]
+}

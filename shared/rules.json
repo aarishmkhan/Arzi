@@ -1,0 +1,328 @@
+{
+  "version": "2026-11-30",
+  "note": "Each rule is checked by plain code (shared/engine.js) keyed on `check`. The LLM never decides whether a rule passes. `applies_on` says which date decides whether the rule is in force: `event` = the date the charge/transaction happened, `today` = the date the user acts.",
+  "sources": {
+    "IOS2026": {
+      "name": "RBI Integrated Ombudsman Scheme, 2026",
+      "short": "RBI Ombudsman Scheme 2026",
+      "url": "https://rbi.org.in/Scripts/FAQView.aspx?Id=153"
+    },
+    "IOS2021": {
+      "name": "RBI Integrated Ombudsman Scheme, 2021 (replaced 1 Jul 2026)",
+      "short": "RBI Ombudsman Scheme 2021",
+      "url": "https://rbi.org.in/Scripts/FAQView.aspx?Id=153"
+    },
+    "CCD2025": {
+      "name": "RBI (Commercial Banks – Credit Cards and Debit Cards: Issuance and Conduct) Directions, 2025, dated 28 Nov 2025",
+      "short": "RBI Card Directions 2025",
+      "url": "https://rbi.org.in/ScriptS/BS_ViewMasDirections.aspx?id=13155"
+    },
+    "CCD2025A": {
+      "name": "Amendment of 27 Apr 2026 to the RBI Card Directions 2025 (re-issues para 23(5), same substance, from 1 Apr 2027)",
+      "short": "RBI Card Directions 2025, amended 27 Apr 2026",
+      "url": "https://rbi.org.in/ScriptS/BS_ViewMasDirections.aspx?id=13155"
+    }
+  },
+  "rules": [
+    {
+      "id": "CCD25-23-5-LATE-FEE",
+      "check": "lateFee",
+      "scope": "credit_card",
+      "applies_on": "event",
+      "effective_from": "2025-11-28",
+      "effective_to": "2027-03-31",
+      "source": "CCD2025",
+      "para": "Para 23(5)",
+      "title": { "en": "Late fee only after 3 days past due", "hi": "Late fee sirf 3 din ke baad" },
+      "text": {
+        "en": "A card issuer may charge a late fee only when the account has been past due for more than three days, and only on the amount outstanding after the due date.",
+        "hi": "Card company late fee tabhi le sakti hai jab payment due date se teen din se zyada late ho, aur sirf due date ke baad bache hue amount par.",
+        "hi_deva": "कार्ड कंपनी लेट फ़ीस तभी ले सकती है जब पेमेंट ड्यू डेट से तीन दिन से ज़्यादा लेट हो, और सिर्फ़ ड्यू डेट के बाद बचे हुए अमाउंट पर।"
+      },
+      "outcomes": {
+        "red": {
+          "en": "Your payment was {daysLate} day(s) past due. The rule needs more than 3, so this late fee of {fee} looks wrong.",
+          "hi": "Aapka payment {daysLate} din late tha. Late fee tabhi lagti hai jab payment teen din se zyada late ho, toh {fee} ki yeh fee galat lagti hai.",
+          "hi_deva": "आपका पेमेंट {daysLate} दिन लेट था। लेट फ़ीस तभी लगती है जब पेमेंट तीन दिन से ज़्यादा लेट हो, तो यह फ़ीस ग़लत लगती है।"
+        },
+        "green": {
+          "en": "Your payment was {daysLate} days past due, which is more than 3, so a late fee is allowed. Check it is only on the amount left after the due date.",
+          "hi": "Aapka payment {daysLate} din late tha, jo teen din se zyada hai, toh late fee lag sakti hai. Dekhiye ki fee sirf due date ke baad bache amount par ho.",
+          "hi_deva": "आपका पेमेंट {daysLate} दिन लेट था, जो तीन दिन से ज़्यादा है, तो लेट फ़ीस लग सकती है।"
+        },
+        "amber": {
+          "en": "We need the due date, payment date and whether you paid at least the minimum amount due to check this fee.",
+          "hi": "Is fee ko check karne ke liye due date, payment ki date, aur kya aapne kam se kam minimum amount due bhara, yeh chahiye.",
+          "hi_deva": "इस फ़ीस को चेक करने के लिए ड्यू डेट, पेमेंट की तारीख़, और क्या आपने कम से कम मिनिमम अमाउंट ड्यू भरा, यह चाहिए।"
+        }
+      }
+    },
+    {
+      "id": "CCD25A-23-5-LATE-FEE",
+      "check": "lateFee",
+      "scope": "credit_card",
+      "applies_on": "event",
+      "effective_from": "2027-04-01",
+      "effective_to": null,
+      "source": "CCD2025A",
+      "para": "Para 23(5), as re-issued",
+      "title": { "en": "Late fee only after 3 days past due", "hi": "Late fee sirf 3 din ke baad" },
+      "text": {
+        "en": "Same substance as the 2025 text: a late fee only when past due for more than three days, and only on the amount outstanding after the due date.",
+        "hi": "2025 wala hi niyam: late fee sirf teen din se zyada late hone par, aur sirf due date ke baad bache amount par.",
+        "hi_deva": "2025 वाला ही नियम: लेट फ़ीस सिर्फ़ तीन दिन से ज़्यादा लेट होने पर।"
+      },
+      "outcomes": {
+        "red": {
+          "en": "Your payment was {daysLate} day(s) past due. The rule needs more than 3, so this late fee of {fee} looks wrong.",
+          "hi": "Aapka payment {daysLate} din late tha. Late fee tabhi lagti hai jab payment teen din se zyada late ho, toh {fee} ki yeh fee galat lagti hai.",
+          "hi_deva": "आपका पेमेंट {daysLate} दिन लेट था। लेट फ़ीस तभी लगती है जब पेमेंट तीन दिन से ज़्यादा लेट हो, तो यह फ़ीस ग़लत लगती है।"
+        },
+        "green": {
+          "en": "Your payment was {daysLate} days past due, which is more than 3, so a late fee is allowed.",
+          "hi": "Aapka payment {daysLate} din late tha, jo teen din se zyada hai, toh late fee lag sakti hai.",
+          "hi_deva": "आपका पेमेंट {daysLate} दिन लेट था, जो तीन दिन से ज़्यादा है, तो लेट फ़ीस लग सकती है।"
+        },
+        "amber": {
+          "en": "We need the due date, payment date and whether you paid at least the minimum amount due to check this fee.",
+          "hi": "Is fee ko check karne ke liye due date, payment ki date, aur minimum amount due ki jaankari chahiye.",
+          "hi_deva": "इस फ़ीस को चेक करने के लिए ड्यू डेट और पेमेंट की तारीख़ चाहिए।"
+        }
+      }
+    },
+    {
+      "id": "CCD25-5-17-MAD",
+      "check": "minimumDue",
+      "scope": "credit_card",
+      "applies_on": "event",
+      "effective_from": "2025-11-28",
+      "effective_to": null,
+      "source": "CCD2025",
+      "para": "Para 5(17)",
+      "title": { "en": "Minimum amount due", "hi": "Minimum amount due" },
+      "text": {
+        "en": "The minimum amount due is what a cardholder pays to not be treated as overdue.",
+        "hi": "Minimum amount due woh rakam hai jise bharne par aap overdue nahi maane jaate.",
+        "hi_deva": "मिनिमम अमाउंट ड्यू वह रक़म है जिसे भरने पर आप ओवरड्यू नहीं माने जाते।"
+      },
+      "outcomes": {
+        "green": {
+          "en": "You paid {paid}, at least the minimum amount due, so you count as paid.",
+          "hi": "Aapne {paid} bhara, jo minimum amount due se kam nahi hai, isliye aapka payment maana jaata hai.",
+          "hi_deva": "आपने कम से कम मिनिमम अमाउंट ड्यू भरा, इसलिए आपका पेमेंट माना जाता है।"
+        },
+        "amber": {
+          "en": "Tell us if you paid at least the minimum amount due.",
+          "hi": "Bataiye, kya aapne kam se kam minimum amount due bhara tha?",
+          "hi_deva": "बताइए, क्या आपने कम से कम मिनिमम अमाउंट ड्यू भरा था?"
+        },
+        "red": {
+          "en": "You paid less than the minimum amount due, so the account counts as past due from the due date.",
+          "hi": "Aapne minimum amount due se kam bhara, isliye account due date se past due maana jaayega.",
+          "hi_deva": "आपने मिनिमम अमाउंट ड्यू से कम भरा, इसलिए अकाउंट ड्यू डेट से पास्ट ड्यू माना जाएगा।"
+        }
+      }
+    },
+    {
+      "id": "IOS26-BANK-FIRST",
+      "check": "bankFirst",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2026-07-01",
+      "effective_to": null,
+      "source": "IOS2026",
+      "para": "Grounds for complaint; first resort to the regulated entity",
+      "title": { "en": "Complain to the bank first", "hi": "Pehle bank ko complaint" },
+      "text": {
+        "en": "You must first complain in writing to the bank or card issuer, and keep the complaint number and date. A complaint sent straight to the Ombudsman is closed as a 'first resort' complaint.",
+        "hi": "Pehle bank ya card company ko likhit complaint karni hoti hai, aur complaint number aur date sambhaal kar rakhni hoti hai. Seedhe Ombudsman ke paas jaane par complaint band ho jaati hai.",
+        "hi_deva": "पहले बैंक या कार्ड कंपनी को लिखित शिकायत करनी होती है, और कंप्लेंट नंबर और तारीख़ संभालकर रखनी होती है।"
+      },
+      "outcomes": {
+        "green": {
+          "en": "Done: you complained to {issuer} on {complaintDate}.",
+          "hi": "Ho gaya: aapne {complaintDate} ko {issuer} ko complaint ki.",
+          "hi_deva": "हो गया: आपने बैंक को शिकायत कर दी है।"
+        },
+        "amber": {
+          "en": "Not done yet. Your first step is a complaint to {issuer}, not RBI.",
+          "hi": "Abhi nahi hua. Pehla kadam {issuer} ko complaint hai, RBI ko nahi.",
+          "hi_deva": "अभी नहीं हुआ। पहले कार्ड कंपनी को शिकायत करनी होगी, आरबीआई को नहीं।"
+        }
+      }
+    },
+    {
+      "id": "IOS26-WAIT-30",
+      "check": "bankWait",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2026-07-01",
+      "effective_to": null,
+      "source": "IOS2026",
+      "para": "Grounds for complaint; 30 days for the bank's reply",
+      "title": { "en": "Give the bank 30 days", "hi": "Bank ko 30 din dijiye" },
+      "text": {
+        "en": "You can go to the Ombudsman if the bank does not reply within 30 days (or longer where RBI, NPCI or card-network rules say so), or if its reply is unsatisfactory.",
+        "hi": "Agar bank 30 din mein jawab na de, ya jawab theek na ho, tab aap Ombudsman ke paas ja sakte hain.",
+        "hi_deva": "अगर बैंक तीस दिन में जवाब न दे, या जवाब ठीक न हो, तब आप ओम्बड्समैन के पास जा सकते हैं।"
+      },
+      "outcomes": {
+        "grey": {
+          "en": "Once you complain on {complaintDate}, {issuer} has until {deadline} to reply.",
+          "hi": "{complaintDate} ko complaint karne par {issuer} ke paas {deadline} tak jawab dene ka samay hai.",
+          "hi_deva": "शिकायत के बाद कंपनी के पास {deadline} तक जवाब देने का समय है।"
+        },
+        "amber": {
+          "en": "Wait for {issuer}'s reply until {deadline} ({daysToDeadline} days left).",
+          "hi": "{deadline} tak {issuer} ke jawab ka intezaar kariye ({daysToDeadline} din baaki).",
+          "hi_deva": "{deadline} तक जवाब का इंतज़ार कीजिए।"
+        },
+        "green": {
+          "en": "The bank's 30 days are over (or it replied unsatisfactorily). You can go to the Ombudsman from {from}.",
+          "hi": "Bank ke 30 din poore ho gaye (ya jawab theek nahi tha). Aap {from} se Ombudsman ke paas ja sakte hain.",
+          "hi_deva": "बैंक के तीस दिन पूरे हो गए। आप {from} से ओम्बड्समैन के पास जा सकते हैं।"
+        }
+      }
+    },
+    {
+      "id": "CCD25-85-RESPONSE",
+      "check": "issuerResponse",
+      "scope": "credit_card",
+      "applies_on": "today",
+      "effective_from": "2025-11-28",
+      "effective_to": null,
+      "source": "CCD2025",
+      "para": "Para 85",
+      "title": { "en": "Card issuer must respond in 30 days", "hi": "Card company ko 30 din mein jawab dena hai" },
+      "text": {
+        "en": "The card issuer must respond to a complaint within 30 days. After that, the customer can go to the RBI Ombudsman.",
+        "hi": "Card company ko complaint ka jawab 30 din mein dena hota hai. Uske baad aap RBI Ombudsman ke paas ja sakte hain.",
+        "hi_deva": "कार्ड कंपनी को शिकायत का जवाब तीस दिन में देना होता है।"
+      },
+      "outcomes": {
+        "grey": {
+          "en": "Applies once you complain: reply due by {deadline}.",
+          "hi": "Complaint ke baad lagu: jawab {deadline} tak aana chahiye.",
+          "hi_deva": "शिकायत के बाद: जवाब {deadline} तक आना चाहिए।"
+        },
+        "amber": {
+          "en": "{issuer}'s reply is due by {deadline}.",
+          "hi": "{issuer} ka jawab {deadline} tak aana chahiye.",
+          "hi_deva": "जवाब {deadline} तक आना चाहिए।"
+        },
+        "green": {
+          "en": "{issuer} did not resolve it within 30 days, so the Ombudsman route is open.",
+          "hi": "{issuer} ne 30 din mein hal nahi kiya, isliye Ombudsman ka raasta khula hai.",
+          "hi_deva": "कंपनी ने तीस दिन में हल नहीं किया, इसलिए ओम्बड्समैन का रास्ता खुला है।"
+        }
+      }
+    },
+    {
+      "id": "IOS26-WINDOW-90",
+      "check": "ombudsmanWindow",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2026-07-01",
+      "effective_to": null,
+      "source": "IOS2026",
+      "para": "Time limit to approach the Ombudsman",
+      "title": { "en": "Ombudsman within 90 days", "hi": "Ombudsman 90 din ke andar" },
+      "text": {
+        "en": "File with the Ombudsman within 90 days of the bank's deadline or its last reply, whichever is later.",
+        "hi": "Bank ki deadline ya uske aakhri jawab, jo baad mein ho, uske 90 din ke andar Ombudsman ko complaint karni hai.",
+        "hi_deva": "बैंक की डेडलाइन या उसके आख़िरी जवाब, जो बाद में हो, उसके नब्बे दिन के अंदर ओम्बड्समैन को शिकायत करनी है।"
+      },
+      "outcomes": {
+        "grey": {
+          "en": "If the bank doesn't fix it, your last day for the Ombudsman will be {lastDay}.",
+          "hi": "Agar bank hal na kare, toh Ombudsman ke liye aakhri din {lastDay} hoga.",
+          "hi_deva": "अगर बैंक हल न करे, तो ओम्बड्समैन के लिए आख़िरी दिन {lastDay} होगा।"
+        },
+        "green": {
+          "en": "You can file now. Last day: {lastDay} ({daysLeft} days left).",
+          "hi": "Aap abhi complaint kar sakte hain. Aakhri din: {lastDay} ({daysLeft} din baaki).",
+          "hi_deva": "आप अभी शिकायत कर सकते हैं। आख़िरी दिन {lastDay}, यानी {daysLeft} दिन बाक़ी।"
+        },
+        "red": {
+          "en": "The 90-day window closed on {lastDay}.",
+          "hi": "90 din ki samay seema {lastDay} ko khatam ho gayi.",
+          "hi_deva": "नब्बे दिन की समय सीमा {lastDay} को ख़त्म हो गई।"
+        }
+      }
+    },
+    {
+      "id": "IOS21-WINDOW-1Y",
+      "check": "ombudsmanWindow",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2021-11-12",
+      "effective_to": "2026-06-30",
+      "source": "IOS2021",
+      "para": "Time limit to approach the Ombudsman (old scheme)",
+      "title": { "en": "Ombudsman within 1 year (old rule)", "hi": "Ombudsman 1 saal ke andar (purana niyam)" },
+      "text": {
+        "en": "Under the 2021 scheme you had one year after the bank's reply. Replaced on 1 Jul 2026 by the 90-day rule.",
+        "hi": "2021 scheme mein bank ke jawab ke baad ek saal milta tha. 1 July 2026 se 90 din ka niyam hai.",
+        "hi_deva": "2021 की स्कीम में एक साल मिलता था। 1 जुलाई 2026 से नब्बे दिन का नियम है।"
+      },
+      "window_days": 365,
+      "outcomes": {}
+    },
+    {
+      "id": "IOS26-DETAILS",
+      "check": "requiredDetails",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2026-07-01",
+      "effective_to": null,
+      "source": "IOS2026",
+      "para": "Particulars of the complaint",
+      "title": { "en": "Required details", "hi": "Zaroori jaankari" },
+      "text": {
+        "en": "An Ombudsman complaint needs your name, mobile, address, the bank's complaint number and date, transaction details, documents and the relief you want.",
+        "hi": "Ombudsman complaint mein naam, mobile, pata, bank ka complaint number aur date, transaction ki jaankari, documents aur aap kya chahte hain, yeh sab chahiye.",
+        "hi_deva": "ओम्बड्समैन शिकायत में नाम, मोबाइल, पता, बैंक का कंप्लेंट नंबर और तारीख़, ट्रांज़ैक्शन की जानकारी, दस्तावेज़ और आप क्या चाहते हैं, यह सब चाहिए।"
+      },
+      "outcomes": {
+        "green": {
+          "en": "All required details are ready.",
+          "hi": "Saari zaroori jaankari taiyaar hai.",
+          "hi_deva": "सारी ज़रूरी जानकारी तैयार है।"
+        },
+        "amber": {
+          "en": "Still needed: {missing}.",
+          "hi": "Abhi chahiye: {missing}.",
+          "hi_deva": "अभी कुछ जानकारी चाहिए।"
+        }
+      }
+    },
+    {
+      "id": "IOS26-NON-MAINTAINABLE",
+      "check": "maintainable",
+      "scope": "any",
+      "applies_on": "today",
+      "effective_from": "2026-07-01",
+      "effective_to": null,
+      "source": "IOS2026",
+      "para": "Grounds for non-maintainability",
+      "title": { "en": "Can the Ombudsman take it?", "hi": "Kya Ombudsman yeh le sakta hai?" },
+      "text": {
+        "en": "The Ombudsman cannot take a complaint that is already in a court or other forum, where the bank acted on a court or police order, or that is outside RBI's purview.",
+        "hi": "Agar maamla court mein hai, bank ne court ya police ke order par kaam kiya, ya maamla RBI ke daayre se bahar hai, toh Ombudsman complaint nahi le sakta.",
+        "hi_deva": "अगर मामला कोर्ट में है, या बैंक ने कोर्ट या पुलिस के आदेश पर काम किया, तो ओम्बड्समैन शिकायत नहीं ले सकता।"
+      },
+      "outcomes": {
+        "green": {
+          "en": "Nothing stops the Ombudsman from taking this case.",
+          "hi": "Ombudsman yeh case le sakta hai, koi rukawat nahi.",
+          "hi_deva": "ओम्बड्समैन यह केस ले सकता है।"
+        },
+        "red": {
+          "en": "The Ombudsman cannot take this: {reason}. Arzi will not draft an Ombudsman complaint.",
+          "hi": "Ombudsman yeh nahi le sakta: {reason}. Arzi Ombudsman complaint nahi banayegi.",
+          "hi_deva": "ओम्बड्समैन यह शिकायत नहीं ले सकता।"
+        }
+      }
+    }
+  ]
+}
