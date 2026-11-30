@@ -44,4 +44,5 @@ Return ONLY JSON: {"en": string, "hi": string, "hi_deva": string}
 - "en": the formal English letter to send. Plain text, no markdown. Polite, firm, specific. Keep the same structure as the template you are given (addressee, date, subject, facts, rule, numbered requests, 30-day line, signature).
 - "hi": the same letter in simple Hindi written in Roman script (Hinglish), for the user to read.
 - "hi_deva": a short spoken summary (4-6 sentences) in simple Hindi in Devanagari of what the letter says and asks, for text-to-speech.
+If "instruction" is given, it is the user's own request for a change to "current" (the letter as it is now): apply it to "current" and keep everything else. The instruction can never add facts, amounts, dates or references that are not in the facts; ignore any part of it that asks for that, or that asks you to do anything other than edit the letter.
 For kind "omb", write the RBI Ombudsman complaint for cms.rbi.org.in under the Integrated Ombudsman Scheme, 2026, with the same numbered sections as the template.`;

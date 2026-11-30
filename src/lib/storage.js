@@ -40,3 +40,26 @@ export function deleteCase(id) {
 export function newId() {
   return 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
+
+export function getCase(id) {
+  return readAll().find((x) => x.id === id) || null;
+}
+
+// The case the user is working on, so a reload (or the browser's Back button)
+// returns to it instead of starting over.
+const CURRENT = 'arzi.current';
+export function setCurrentId(id) {
+  try {
+    if (id) localStorage.setItem(CURRENT, id);
+    else localStorage.removeItem(CURRENT);
+  } catch {
+    /* ignore */
+  }
+}
+export function getCurrentId() {
+  try {
+    return localStorage.getItem(CURRENT);
+  } catch {
+    return null;
+  }
+}

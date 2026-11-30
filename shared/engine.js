@@ -18,31 +18,85 @@ export function fill(tpl, vars) {
 }
 
 const STYLE = { en: 'en', hi: 'hi', hi_deva: 'deva' };
+const labelLang = (lang) => (lang === 'en' ? 'en' : lang === 'hi_deva' ? 'hd' : 'hi');
 
 /** Field labels used in "still needed" lists. */
 export const FIELD_LABELS = {
-  issuer: { en: 'bank / card company', hi: 'bank / card company' },
-  cardLast4: { en: 'last 4 digits of card', hi: 'card ke aakhri 4 ank' },
-  dueDate: { en: 'due date', hi: 'due date' },
-  paymentDate: { en: 'payment date', hi: 'payment ki date' },
-  lateFee: { en: 'late fee amount', hi: 'late fee ki rakam' },
-  paymentRef: { en: 'payment reference (UPI/UTR)', hi: 'payment reference (UPI/UTR)' },
-  paidInFull: { en: 'whether you paid at least the minimum due', hi: 'minimum due bhara ya nahi' },
-  complainedToBank: { en: 'whether you complained to the bank', hi: 'bank ko complaint ki ya nahi' },
-  name: { en: 'Your name', hi: 'Aapka naam' },
-  mobile: { en: 'Mobile number', hi: 'Mobile number' },
-  address: { en: 'Address (with PIN code)', hi: 'Pata (PIN code ke saath)' },
-  bankComplaintNumber: { en: "Bank's complaint number", hi: 'Bank ka complaint number' },
-  bankComplaintDate: { en: 'Bank complaint date', hi: 'Bank complaint ki date' },
-  bankReply: { en: "the bank's reply", hi: 'bank ka jawab' },
-  reliefSought: { en: 'Relief you want', hi: 'Aap kya chahte hain' },
+  issuer: { en: 'bank / card company', hi: 'bank / card company', hd: 'बैंक / कार्ड कंपनी' },
+  cardLast4: { en: 'last 4 digits of card', hi: 'card ke aakhri 4 ank', hd: 'कार्ड के आख़िरी 4 अंक' },
+  dueDate: { en: 'due date', hi: 'due date', hd: 'ड्यू डेट' },
+  paymentDate: { en: 'payment date', hi: 'payment ki tareekh', hd: 'पेमेंट की तारीख़' },
+  lateFee: { en: 'late fee amount', hi: 'late fee ki rakam', hd: 'लेट फ़ीस की रक़म' },
+  paymentRef: { en: 'payment reference (UPI/UTR)', hi: 'payment reference (UPI/UTR)', hd: 'पेमेंट रेफ़रेंस (UPI/UTR)' },
+  paidInFull: { en: 'whether you paid at least the minimum due', hi: 'minimum due bhara ya nahi', hd: 'मिनिमम ड्यू भरा या नहीं' },
+  complainedToBank: { en: 'whether you complained to the bank', hi: 'bank ko complaint ki ya nahi', hd: 'बैंक को कंप्लेंट की या नहीं' },
+  name: { en: 'Your name', hi: 'Aapka naam', hd: 'आपका नाम' },
+  mobile: { en: 'Mobile number', hi: 'Mobile number', hd: 'मोबाइल नंबर' },
+  address: { en: 'Address (with PIN code)', hi: 'Pata (PIN code ke saath)', hd: 'पता (पिन कोड के साथ)' },
+  bankComplaintNumber: { en: "Bank's complaint number", hi: 'Bank ka complaint number', hd: 'बैंक का कंप्लेंट नंबर' },
+  bankComplaintDate: { en: 'Bank complaint date', hi: 'Bank ko complaint ki tareekh', hd: 'बैंक को कंप्लेंट की तारीख़' },
+  bankReply: { en: "the bank's reply", hi: 'bank ka jawab', hd: 'बैंक का जवाब' },
+  reliefSought: { en: 'What you want the bank to do', hi: 'Aap bank se kya chahte hain', hd: 'आप बैंक से क्या चाहते हैं' },
 };
 
 const blank = (v) => v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));
 
-/** Fields Arzi still needs before it can write the complaint to the bank (asked one at a time). */
+/**
+ * Complaint types. Each type says which facts DECIDE whether there is a
+ * rule-based case ("decisive"), and how to read the rule results into a
+ * verdict. Arzi asks the decisive facts first, shows the verdict, and only
+ * then asks for the details the letter and the process need.
+ *
+ * To add a type (e.g. failed UPI refund, unauthorised transaction): add its
+ * dated rules to rules.json, its checks to evaluate(), and an entry here.
+ *
+ * verdict():
+ *   'wrong'      the rules say the bank should not have done this (a case)
+ *   'allowed'    the rules allow what the bank did (no rule-based case)
+ *   'unknown'    a decisive fact is still missing
+ *   'unassessed' Arzi has no specific rule for this kind of problem; only the
+ *                general process (bank first, then the Ombudsman) applies
+ */
+export const COMPLAINT_TYPES = [
+  {
+    id: 'cc_late_fee',
+    label: { en: 'Credit card late fee', hi: 'Credit card late fee', hd: 'क्रेडिट कार्ड लेट फ़ीस' },
+    applies: (f) => f.product === 'credit_card' && (Number(f.lateFee) > 0 || f.complaintKind === 'late_fee'),
+    decisive: (f) => {
+      const need = [];
+      if (!(Number(f.lateFee) > 0)) need.push('lateFee');
+      if (blank(f.dueDate)) need.push('dueDate');
+      if (blank(f.paymentDate)) need.push('paymentDate');
+      if (f.paidInFull == null && (blank(f.paidAmount) || blank(f.minDue))) need.push('paidInFull');
+      return need;
+    },
+    verdict: (results) => {
+      const r = results.find((x) => x.check === 'lateFee');
+      if (!r || r.status === 'amber') return 'unknown';
+      return r.status === 'red' ? 'wrong' : 'allowed';
+    },
+  },
+  {
+    id: 'general',
+    label: { en: 'Other bank or card complaint', hi: 'Bank ya card ki koi aur shikayat', hd: 'बैंक या कार्ड की कोई और शिकायत' },
+    applies: () => true,
+    decisive: () => [],
+    verdict: () => 'unassessed',
+  },
+];
+
+export function complaintTypeOf(f) {
+  return COMPLAINT_TYPES.find((t) => t.applies(f));
+}
+
+/**
+ * Fields Arzi still needs, asked one at a time, in this order:
+ *   1. facts that decide the case (from the complaint type)
+ *   2. the complaint process (complained to the bank? when? number? reply?)
+ *   3. details for the letter (bank, card, payment reference, name, mobile)
+ */
 export function missingForBank(f) {
-  const need = [];
+  const need = [...complaintTypeOf(f).decisive(f)];
   if (f.complainedToBank == null) need.push('complainedToBank');
   if (f.complainedToBank === true) {
     if (blank(f.bankComplaintDate)) need.push('bankComplaintDate');
@@ -51,11 +105,6 @@ export function missingForBank(f) {
   }
   if (blank(f.issuer)) need.push('issuer');
   if (f.product === 'credit_card' && blank(f.cardLast4)) need.push('cardLast4');
-  if (f.lateFee > 0) {
-    if (blank(f.dueDate)) need.push('dueDate');
-    if (blank(f.paymentDate)) need.push('paymentDate');
-    if (f.paidInFull == null && (blank(f.paidAmount) || blank(f.minDue))) need.push('paidInFull');
-  }
   if (blank(f.paymentRef) && !blank(f.paymentDate)) need.push('paymentRef');
   if (blank(f.name)) need.push('name');
   if (blank(f.mobile)) need.push('mobile');
@@ -77,9 +126,9 @@ export function missingForOmbudsman(f) {
 }
 
 function nonMaintainableReason(f) {
-  if (f.inCourt) return { en: 'the matter is already in a court or another forum', hi: 'maamla pehle se court ya kisi aur forum mein hai' };
-  if (f.courtOrPoliceOrder) return { en: 'the bank acted on a court or police order', hi: 'bank ne court ya police ke order par kaam kiya' };
-  if (f.outsidePurview) return { en: "it is outside RBI's purview", hi: 'yeh RBI ke daayre se bahar hai' };
+  if (f.inCourt) return { en: 'the matter is already in a court or another forum', hi: 'maamla pehle se court ya kisi aur forum mein hai', hd: 'मामला पहले से कोर्ट या किसी और फ़ोरम में है' };
+  if (f.courtOrPoliceOrder) return { en: 'the bank acted on a court or police order', hi: 'bank ne court ya police ke order par kaam kiya', hd: 'बैंक ने कोर्ट या पुलिस के ऑर्डर पर काम किया' };
+  if (f.outsidePurview) return { en: "it is outside RBI's purview", hi: 'yeh RBI ke daayre se bahar hai', hd: 'यह RBI के दायरे से बाहर है' };
   return null;
 }
 
@@ -161,15 +210,15 @@ export function evaluate(f, book, today) {
     const s = STYLE[lang];
     return {
       ...base,
-      issuer: lang === 'hi_deva' ? 'कार्ड कंपनी' : issuer,
+      issuer: f.issuer || (lang === 'en' ? 'the card issuer' : lang === 'hi_deva' ? 'कार्ड कंपनी' : 'card company'),
       dueDate: fmtDate(f.dueDate, s),
       payDate: fmtDate(f.paymentDate, s),
       complaintDate: fmtDate(t.complaintDate, s),
       deadline: fmtDate(t.deadline, s),
       from: fmtDate(t.from, s),
       lastDay: fmtDate(t.lastDay, s),
-      missing: missingOmb.map((k) => FIELD_LABELS[k]?.[lang === 'en' ? 'en' : 'hi'] || k).join(', '),
-      reason: reason ? reason[lang === 'en' ? 'en' : 'hi'] : '',
+      missing: missingOmb.map((k) => FIELD_LABELS[k]?.[labelLang(lang)] || k).join(', '),
+      reason: reason ? reason[labelLang(lang)] : '',
     };
   };
 
@@ -218,18 +267,23 @@ export function evaluate(f, book, today) {
       default:
         continue;
     }
-    const out = rule.outcomes?.[status] || {};
+    // A "you paid at least the minimum" answer gives no rupee amount to quote.
+    const outKey = rule.check === 'minimumDue' && status === 'green' && blank(f.paidAmount) && rule.outcomes?.green_noamount ? 'green_noamount' : status;
+    const out = rule.outcomes?.[outKey] || {};
     results.push({
       id: rule.id,
       check: rule.check,
       status,
-      title: rule.title,
-      text: rule.text,
+      title: { ...rule.title, hd: rule.title.hd || rule.title.hi },
+      text: { ...rule.text, hd: rule.text.hi_deva || rule.text.hi },
       para: rule.para,
       source: book.sources[rule.source],
       effective_from: rule.effective_from,
       effective_to: rule.effective_to,
-      message: { en: fill(out.en, varsFor('en')), hi: fill(out.hi, varsFor('hi')), hi_deva: fill(out.hi_deva, varsFor('hi_deva')) },
+      message: (() => {
+        const hiDeva = fill(out.hi_deva, varsFor('hi_deva'));
+        return { en: fill(out.en, varsFor('en')), hi: fill(out.hi, varsFor('hi')), hi_deva: hiDeva, hd: hiDeva };
+      })(),
     });
   }
 
@@ -243,6 +297,10 @@ export function evaluate(f, book, today) {
   else step = 'closed';
 
   const lateFeeWrong = results.some((r) => r.check === 'lateFee' && r.status === 'red');
+  // Early verdict, from the user's side (see COMPLAINT_TYPES).
+  const type = complaintTypeOf(f);
+  const decisiveMissing = type.decisive(f);
+  const verdict = decisiveMissing.length ? 'unknown' : type.verdict(results);
 
   return {
     today,
@@ -251,6 +309,11 @@ export function evaluate(f, book, today) {
     superseded,
     step,
     lateFeeWrong,
+    complaintType: type.id,
+    decisiveMissing,
+    verdict,
+    daysLate: lf.daysLate,
+    paidEnough: lf.paidEnough,
     feeTotal,
     missingForBank: missingForBank(f),
     missingForOmbudsman: missingOmb,

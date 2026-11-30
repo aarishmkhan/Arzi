@@ -1,147 +1,510 @@
-// UI text (en + Hindi in Roman script) and spoken lines (en, Roman Hindi for
-// the screen, Devanagari Hindi for the browser voice).
+// Every line of text in three versions:
+//   en: English
+//   hi: Hindi in Roman script (as people type on phones)
+//   hd: the SAME Hindi words in Devanagari
+// Rule: hi and hd are the same sentence in two scripts, never two translations.
+// The screen shows the version for the chosen mode; Arzi always SPEAKS the hd
+// version in both Hindi modes (Hindi voices mispronounce Roman Hindi), so what
+// you hear is exactly what you read. tests/strings.test.js checks every entry
+// has all three.
+
+/** Pick the text for a mode. Accepts {en, hi, hd} (or legacy hi_deva) or a plain string. */
+export function pick(o, lang) {
+  if (o == null) return '';
+  if (typeof o === 'string') return o;
+  if (lang === 'en') return o.en ?? o.hi ?? '';
+  if (lang === 'hd') return o.hd ?? o.hi_deva ?? o.hi ?? o.en ?? '';
+  return o.hi ?? o.en ?? '';
+}
+
+/** The text Arzi says aloud for a mode: English, or Devanagari for both Hindi modes. */
+export function spoken(o, lang) {
+  if (o == null) return '';
+  if (typeof o === 'string') return o;
+  return lang === 'en' ? o.en ?? '' : o.hd ?? o.hi_deva ?? o.hi ?? '';
+}
+
+/** Replace {placeholders}. */
+export function fillText(tpl, vars = {}) {
+  return String(tpl ?? '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? vars[k] === 0 ? String(vars[k]) : '—'));
+}
 
 export const UI = {
-  tagline: { en: 'Say your banking complaint. Arzi gets the process right.', hi: 'Apni bank ki shikayat boliye. Arzi sahi tareeka batayegi.' },
+  tagline: { en: 'Say your banking complaint. Arzi gets the process right.', hi: 'Apni bank ki shikayat boliye. Arzi sahi tareeka batayegi.', hd: 'अपनी बैंक की शिकायत बोलिए। अर्ज़ी सही तरीक़ा बताएगी।' },
   greet: {
     en: "Namaste, I'm Arzi. Tell me your bank or card problem in your own words.",
     hi: 'Namaste, main Arzi hoon. Bank ya card ki samasya apne shabdon mein bataiye.',
+    hd: 'नमस्ते, मैं अर्ज़ी हूँ। बैंक या कार्ड की समस्या अपने शब्दों में बताइए।',
   },
-  start: { en: 'Start', hi: 'Shuru karein' },
-  demo: { en: 'Try a demo (no keys needed)', hi: 'Demo dekhiye (bina key ke)' },
-  myCases: { en: 'My cases', hi: 'Meri shikayatein' },
-  safety: { en: 'Arzi never asks for your OTP, PIN or password.', hi: 'Arzi kabhi OTP, PIN ya password nahi maangti.' },
-  disclaimer: { en: 'Procedural information, not legal advice.', hi: 'Prakriya ki jaankari, kanooni salah nahi.' },
-  holdToTalk: { en: 'Hold to talk', hi: 'Dabaa kar boliye' },
-  listening: { en: 'Listening… release to stop', hi: 'Sun rahi hoon… chhodiye' },
-  transcribing: { en: 'Understanding…', hi: 'Samajh rahi hoon…' },
-  keyNotSet: { en: 'Voice key not set. Use the demo or type instead.', hi: 'Voice key set nahi hai. Demo ya typing use karein.' },
-  typeInstead: { en: 'Or type your story', hi: 'Ya apni baat type kariye' },
+  start: { en: 'Start', hi: 'Shuru karein', hd: 'शुरू करें' },
+  demo: { en: 'Try a demo (no keys needed)', hi: 'Demo dekhiye (bina key ke)', hd: 'डेमो देखिए (बिना की के)' },
+  myCases: { en: 'My complaints', hi: 'Meri shikayatein', hd: 'मेरी शिकायतें' },
+  safety: { en: 'Arzi never asks for your OTP, PIN or password.', hi: 'Arzi kabhi OTP, PIN ya password nahi maangti.', hd: 'अर्ज़ी कभी OTP, PIN या पासवर्ड नहीं माँगती।' },
+  disclaimer: { en: 'Procedural information, not legal advice.', hi: 'Prakriya ki jaankari, kanooni salah nahi.', hd: 'प्रक्रिया की जानकारी, क़ानूनी सलाह नहीं।' },
+  listening: { en: 'Listening… release to stop', hi: 'Sun rahi hoon… chhodiye', hd: 'सुन रही हूँ… छोड़िए' },
+  transcribing: { en: 'Understanding…', hi: 'Samajh rahi hoon…', hd: 'समझ रही हूँ…' },
+  keyNotSet: { en: 'Voice key not set. Use the demo or type instead.', hi: 'Voice key set nahi hai. Demo dekhiye ya type kariye.', hd: 'वॉइस की सेट नहीं है। डेमो देखिए या टाइप करिए।' },
+  typeInstead: { en: 'Or type your story', hi: 'Ya apni baat type kariye', hd: 'या अपनी बात टाइप करिए' },
   storyPlaceholder: {
     en: 'e.g. My credit card bill was due on 5 Nov, I paid in full by UPI on 7 Nov, still they charged ₹1,300 late fee.',
     hi: 'Jaise: Mera credit card bill 5 November ko due tha, maine 7 November ko UPI se poora pay kiya, phir bhi 1,300 late fee laga di.',
+    hd: 'जैसे: मेरा क्रेडिट कार्ड बिल 5 नवंबर को ड्यू था, मैंने 7 नवंबर को UPI से पूरा पे किया, फिर भी 1,300 लेट फ़ीस लगा दी।',
   },
-  next: { en: 'Next', hi: 'Aage' },
-  back: { en: 'Back', hi: 'Peeche' },
-  understand: { en: 'Check my story', hi: 'Meri baat samjho' },
-  yourStory: { en: 'Your story', hi: 'Aapki baat' },
-  confirmTitle: { en: 'Is this right?', hi: 'Kya yeh sahi hai?' },
-  confirmHint: { en: 'Tap a card to fix it. Numbers and dates are used only after you say yes.', hi: 'Galat ho toh card par tap karke theek kariye. Rakam aur tareekh aapki "haan" ke baad hi use hongi.' },
-  allCorrect: { en: 'Yes, all correct', hi: 'Haan, sab sahi hai' },
-  edit: { en: 'Edit', hi: 'Badlein' },
-  save: { en: 'Save', hi: 'Save' },
-  yes: { en: 'Yes', hi: 'Haan' },
-  no: { en: 'No', hi: 'Nahi' },
-  skip: { en: 'Skip for now', hi: 'Abhi chhodiye' },
-  useDemo: { en: 'Demo answer', hi: 'Demo jawab' },
-  whichBank: { en: 'Which one?', hi: 'Kaunsa?' },
-  missingTitle: { en: 'A few details', hi: 'Thodi jaankari' },
-  checkTitle: { en: 'Rule check', hi: 'Niyam ki jaanch' },
-  notApplied: { en: 'Dated rules not applied to this case', hi: 'Is case par lagu nahi hone wale niyam' },
-  inForce: { en: 'In force', hi: 'Lagu' },
-  from: { en: 'from', hi: 'se' },
-  to: { en: 'to', hi: 'tak' },
-  source: { en: 'Source', hi: 'Srot' },
-  todayTitle: { en: "Today's step", hi: 'Aaj ka kadam' },
-  timeline: { en: 'Your timeline', hi: 'Aapki timeline' },
-  seeLetter: { en: 'See the letter', hi: 'Letter dekhiye' },
-  letterTitle: { en: 'Your complaint letter', hi: 'Aapka complaint letter' },
-  english: { en: 'English (to send)', hi: 'English (bhejne ke liye)' },
-  hindi: { en: 'Hindi', hi: 'Hindi (samajhne ke liye)' },
-  readAloud: { en: '🔊 Read aloud', hi: '🔊 Sun-iye' },
-  stop: { en: '⏹ Stop', hi: '⏹ Rokiye' },
-  copy: { en: 'Copy', hi: 'Copy' },
-  copied: { en: 'Copied', hi: 'Copy ho gaya' },
-  share: { en: 'Share', hi: 'Share' },
-  youSend: { en: 'You send this yourself. Arzi never sends anything for you.', hi: 'Yeh letter aap khud bhejiye. Arzi aapki taraf se kuch nahi bhejti.' },
-  sentTitle: { en: 'After you send it', hi: 'Bhejne ke baad' },
-  complaintNo: { en: "Bank's complaint number", hi: 'Bank ka complaint number' },
-  complaintDate: { en: 'Date you complained', hi: 'Complaint ki tareekh' },
-  markSent: { en: 'I have sent it', hi: 'Maine bhej diya' },
-  simulate: { en: '⏩ Simulate 31 days (no reply from bank)', hi: '⏩ 31 din aage (bank ka jawab nahi aaya)' },
-  noReply: { en: 'No reply came', hi: 'Koi jawab nahi aaya' },
-  ombTitle: { en: 'RBI Ombudsman complaint', hi: 'RBI Ombudsman shikayat' },
-  daysLeft: { en: 'days left to file', hi: 'din baaki' },
-  lastDay: { en: 'Last day', hi: 'Aakhri din' },
-  openCms: { en: 'Open cms.rbi.org.in', hi: 'cms.rbi.org.in kholiye' },
-  stillNeeded: { en: 'Fill these before filing', hi: 'File karne se pehle yeh bhariye' },
-  demoDate: { en: 'Demo date', hi: 'Demo tareekh' },
-  simulatedDate: { en: 'Simulated date', hi: 'Simulated tareekh' },
-  newCase: { en: 'New complaint', hi: 'Nayi shikayat' },
-  noCases: { en: 'No saved cases yet.', hi: 'Abhi koi shikayat save nahi hai.' },
-  open: { en: 'Open', hi: 'Kholiye' },
-  delete: { en: 'Delete', hi: 'Hataiye' },
+  fillExample: { en: 'Fill in an example story', hi: 'Ek udaharan bhar dijiye', hd: 'एक उदाहरण भर दीजिए' },
+  back: { en: 'Back', hi: 'Peeche', hd: 'पीछे' },
+  understand: { en: 'Check my story', hi: 'Meri baat samjhiye', hd: 'मेरी बात समझिए' },
+  yourStory: { en: 'Your story', hi: 'Aapki baat', hd: 'आपकी बात' },
+  confirmTitle: { en: 'Is this right?', hi: 'Kya yeh sahi hai?', hd: 'क्या यह सही है?' },
+  confirmHint: {
+    en: 'Tap a card to fix it. Numbers and dates are used only after you say yes.',
+    hi: 'Galat ho toh card par tap karke theek kariye. Rakam aur tareekh aapki "haan" ke baad hi use hongi.',
+    hd: 'ग़लत हो तो कार्ड पर टैप करके ठीक करिए। रक़म और तारीख़ आपकी "हाँ" के बाद ही यूज़ होंगी।',
+  },
+  confirmVoiceHint: {
+    en: 'Say "yes", or the correction ("no, 8 November")',
+    hi: '"Haan" boliye, ya galti bataiye ("nahi, 8 November ko")',
+    hd: '"हाँ" बोलिए, या ग़लती बताइए ("नहीं, 8 नवंबर को")',
+  },
+  allCorrect: { en: 'Yes, all correct', hi: 'Haan, sab sahi hai', hd: 'हाँ, सब सही है' },
+  save: { en: 'Save', hi: 'Save kariye', hd: 'सेव करिए' },
+  yes: { en: 'Yes', hi: 'Haan', hd: 'हाँ' },
+  no: { en: 'No', hi: 'Nahi', hd: 'नहीं' },
+  skip: { en: 'Skip for now', hi: 'Abhi chhodiye', hd: 'अभी छोड़िए' },
+  useDemo: { en: 'Demo answer', hi: 'Demo jawab', hd: 'डेमो जवाब' },
+  whichBank: { en: 'Which one?', hi: 'Kaunsa?', hd: 'कौन सा?' },
+  missingTitle: { en: 'A few details', hi: 'Thodi jaankari', hd: 'थोड़ी जानकारी' },
+  question: { en: 'Question', hi: 'Sawaal', hd: 'सवाल' },
+  dontUnderstand: { en: "I don't understand", hi: 'Samajh nahi aaya', hd: 'समझ नहीं आया' },
+  checkTitle: { en: 'Rule check', hi: 'Niyam ki jaanch', hd: 'नियम की जाँच' },
+  checkIntro: {
+    en: "Every rule comes from RBI's own text, with its dates. Plain code checks them, not AI.",
+    hi: 'Har niyam RBI ke text se hai, tareekh ke saath. Jaanch code karta hai, AI nahi.',
+    hd: 'हर नियम RBI के टेक्स्ट से है, तारीख़ के साथ। जाँच कोड करता है, AI नहीं।',
+  },
+  ruleAndSource: { en: 'Rule and source', hi: 'Niyam aur srot', hd: 'नियम और स्रोत' },
+  notApplied: { en: 'Dated rules not applied to this case', hi: 'Is case par lagu nahi hone wale niyam', hd: 'इस केस पर लागू नहीं होने वाले नियम' },
+  caseDated: { en: 'this case is dated', hi: 'is case ki tareekh', hd: 'इस केस की तारीख़' },
+  onwards: { en: 'onwards', hi: 'se aage', hd: 'से आगे' },
+  inForce: { en: 'In force', hi: 'Lagu', hd: 'लागू' },
+  from: { en: 'from', hi: 'se', hd: 'से' },
+  to: { en: 'to', hi: 'tak', hd: 'तक' },
+  source: { en: 'Source', hi: 'Srot', hd: 'स्रोत' },
+  todayTitle: { en: "Today's step", hi: 'Aaj ka kadam', hd: 'आज का क़दम' },
+  timeline: { en: 'Your timeline', hi: 'Aapki timeline', hd: 'आपकी टाइमलाइन' },
+  seeLetter: { en: 'See the letter', hi: 'Letter dekhiye', hd: 'लेटर देखिए' },
+  letterTitle: { en: 'Your complaint letter', hi: 'Aapka complaint letter', hd: 'आपका कंप्लेंट लेटर' },
+  letterIntro: {
+    en: 'Here is your complaint letter. Tap read aloud to hear it.',
+    hi: 'Yeh aapka complaint letter hai. Sunne ke liye "Suniye" dabaiye.',
+    hd: 'यह आपका कंप्लेंट लेटर है। सुनने के लिए "सुनिए" दबाइए।',
+  },
+  english: { en: 'English (to send)', hi: 'English (bhejne ke liye)', hd: 'इंग्लिश (भेजने के लिए)' },
+  hindi: { en: 'Hindi', hi: 'Hindi (samajhne ke liye)', hd: 'हिन्दी (समझने के लिए)' },
+  readAloud: { en: '🔊 Read aloud', hi: '🔊 Suniye', hd: '🔊 सुनिए' },
+  stop: { en: '⏹ Stop', hi: '⏹ Rokiye', hd: '⏹ रोकिए' },
+  copy: { en: 'Copy', hi: 'Copy kariye', hd: 'कॉपी करिए' },
+  copied: { en: 'Copied', hi: 'Copy ho gaya', hd: 'कॉपी हो गया' },
+  share: { en: 'Share', hi: 'Share kariye', hd: 'शेयर करिए' },
+  sendHowTitle: { en: 'How to send this letter', hi: 'Yeh letter kaise bhejein', hd: 'यह लेटर कैसे भेजें' },
+  sendHowBody: {
+    en: "1. Send it to {issuer}'s grievance officer: by email to the grievance address on the bank's website or your card statement, through the bank's online complaint form, or on paper at a branch.\n2. Attach your card statement and proof of payment.\n3. Ask for the complaint number and save it below.\nArzi never sends anything for you.",
+    hi: '1. Ise {issuer} ke grievance officer ko bhejiye: bank ki website ya card statement par diye grievance email par, bank ke online complaint form se, ya branch mein kaagaz par.\n2. Saath mein card statement aur payment ka saboot lagaiye.\n3. Complaint number maangiye aur neeche save kariye.\nArzi aapki taraf se kuch nahi bhejti.',
+    hd: '1. इसे {issuer} के ग्रीवेंस ऑफ़िसर को भेजिए: बैंक की वेबसाइट या कार्ड स्टेटमेंट पर दिए ग्रीवेंस ईमेल पर, बैंक के ऑनलाइन कंप्लेंट फ़ॉर्म से, या ब्रांच में काग़ज़ पर।\n2. साथ में कार्ड स्टेटमेंट और पेमेंट का सबूत लगाइए।\n3. कंप्लेंट नंबर माँगिए और नीचे सेव करिए।\nअर्ज़ी आपकी तरफ़ से कुछ नहीं भेजती।',
+  },
+  sentTitle: { en: 'After you send it', hi: 'Bhejne ke baad', hd: 'भेजने के बाद' },
+  sentOn: { en: 'Sent', hi: 'Bheja gaya', hd: 'भेजा गया' },
+  complaintNo: { en: "Bank's complaint number", hi: 'Bank ka complaint number', hd: 'बैंक का कंप्लेंट नंबर' },
+  complaintDate: { en: 'Date you complained', hi: 'Complaint ki tareekh', hd: 'कंप्लेंट की तारीख़' },
+  markSent: { en: 'I have sent it', hi: 'Maine bhej diya', hd: 'मैंने भेज दिया' },
+  simulate: { en: '⏩ Simulate 31 days (no reply from bank)', hi: '⏩ 31 din aage (bank ka jawab nahi aaya)', hd: '⏩ 31 दिन आगे (बैंक का जवाब नहीं आया)' },
+  ombTitle: { en: 'RBI Ombudsman complaint', hi: 'RBI Ombudsman shikayat', hd: 'RBI ओम्बड्समैन शिकायत' },
+  daysLeft: { en: 'days left to file', hi: 'din baaki', hd: 'दिन बाक़ी' },
+  lastDay: { en: 'Last day', hi: 'Aakhri din', hd: 'आख़िरी दिन' },
+  openCms: { en: 'Open cms.rbi.org.in', hi: 'cms.rbi.org.in kholiye', hd: 'cms.rbi.org.in खोलिए' },
+  stillNeeded: { en: 'Fill these before filing', hi: 'File karne se pehle yeh bhariye', hd: 'फ़ाइल करने से पहले यह भरिए' },
+  demoDate: { en: 'Demo date', hi: 'Demo tareekh', hd: 'डेमो तारीख़' },
+  simulatedDate: { en: 'Simulated date', hi: 'Simulated tareekh', hd: 'सिम्युलेटेड तारीख़' },
+  newCase: { en: 'New complaint', hi: 'Nayi shikayat', hd: 'नई शिकायत' },
+  noCases: { en: 'No saved complaints yet.', hi: 'Abhi koi shikayat save nahi hai.', hd: 'अभी कोई शिकायत सेव नहीं है।' },
+  casesNote: {
+    en: 'Saved only in this browser on this device. Each "Start" makes a new complaint.',
+    hi: 'Sirf is device ke is browser mein save hai. Har "Shuru karein" se nayi shikayat banti hai.',
+    hd: 'सिर्फ़ इस डिवाइस के इस ब्राउज़र में सेव है। हर "शुरू करें" से नई शिकायत बनती है।',
+  },
+  open: { en: 'Continue', hi: 'Jaari rakhiye', hd: 'जारी रखिए' },
+  delete: { en: 'Delete', hi: 'Hataiye', hd: 'हटाइए' },
   maskedWarn: {
     en: 'You said something that looked like an OTP, PIN, password or card number. Arzi hid it and will not store it. Never share these with anyone.',
     hi: 'Aapne OTP, PIN, password ya card number jaisa kuch bola. Arzi ne use chhupa diya aur save nahi karegi. Yeh kabhi kisi ko mat bataiye.',
+    hd: 'आपने OTP, PIN, पासवर्ड या कार्ड नंबर जैसा कुछ बोला। अर्ज़ी ने उसे छुपा दिया और सेव नहीं करेगी। यह कभी किसी को मत बताइए।',
   },
-  noVoice: { en: 'No voice for this language in this browser; please read the text on screen.', hi: 'Is browser mein Hindi awaaz nahi hai; screen par padhiye.' },
-  aiDraft: { en: '✨ Redraft with AI', hi: '✨ AI se dobara likhiye' },
-  aiDrafting: { en: 'Drafting…', hi: 'Likh rahi hoon…' },
-  templateNote: { en: 'Template letter built from your confirmed facts and the rule.', hi: 'Aapki pakki jaankari aur niyam se bana template letter.' },
-  aiNote: { en: 'AI-drafted from your confirmed facts only. Read it before sending.', hi: 'Sirf aapki pakki jaankari se AI ne likha. Bhejne se pehle padhiye.' },
-  notUnderstood: { en: "Couldn't hear clearly. Say it again, or type below.", hi: 'Aawaz saaf nahi aayi, dobara bolenge? Ya neeche type kariye.' },
-  nothingFound: { en: "I couldn't find dates or amounts. Please add them on the next screen.", hi: 'Tareekh ya rakam nahi mili. Agli screen par bhar dijiye.' },
-  blockedTitle: { en: 'The Ombudsman cannot take this case', hi: 'Ombudsman yeh case nahi le sakta' },
-  waitTitle: { en: 'Wait for the bank', hi: 'Bank ka intezaar kariye' },
-  closedTitle: { en: 'The window has closed', hi: 'Samay seema khatam' },
-  resolvedTitle: { en: 'Resolved', hi: 'Hal ho gaya' },
-  reliefLabel: { en: 'What you want (relief)', hi: 'Aap kya chahte hain' },
-  addressLabel: { en: 'Address (with PIN code)', hi: 'Pata (PIN code ke saath)' },
+  noVoice: { en: 'No voice for this language in this browser; please read the text on screen.', hi: 'Is browser mein Hindi awaaz nahi hai; screen par padhiye.', hd: 'इस ब्राउज़र में हिन्दी आवाज़ नहीं है; स्क्रीन पर पढ़िए।' },
+  aiDraft: { en: '✨ Redraft with AI', hi: '✨ AI se dobara likhiye', hd: '✨ AI से दोबारा लिखिए' },
+  aiDrafting: { en: 'Drafting…', hi: 'Likh rahi hoon…', hd: 'लिख रही हूँ…' },
+  templateNote: { en: 'Template letter built from your confirmed facts and the rule.', hi: 'Aapki pakki jaankari aur niyam se bana template letter.', hd: 'आपकी पक्की जानकारी और नियम से बना टेम्पलेट लेटर।' },
+  aiNote: { en: 'AI-drafted from your confirmed facts only. Read it before sending.', hi: 'Sirf aapki pakki jaankari se AI ne likha. Bhejne se pehle padhiye.', hd: 'सिर्फ़ आपकी पक्की जानकारी से AI ने लिखा। भेजने से पहले पढ़िए।' },
+  editedNote: { en: 'You edited this letter. Arzi will not change it unless you reset it.', hi: 'Yeh letter aapne badla hai. Jab tak aap reset nahi karte, Arzi ise nahi badlegi.', hd: 'यह लेटर आपने बदला है। जब तक आप रीसेट नहीं करते, अर्ज़ी इसे नहीं बदलेगी।' },
+  editLetter: { en: '✎ Edit the letter', hi: '✎ Letter khud badliye', hd: '✎ लेटर ख़ुद बदलिए' },
+  doneEditing: { en: 'Done', hi: 'Ho gaya', hd: 'हो गया' },
+  resetLetter: { en: "Reset to Arzi's letter", hi: 'Arzi wala letter wapas laiye', hd: 'अर्ज़ी वाला लेटर वापस लाइए' },
+  changeAsk: { en: 'What should change? (say or type)', hi: 'Kya badalna hai? (boliye ya likhiye)', hd: 'क्या बदलना है? (बोलिए या लिखिए)' },
+  changePlaceholder: {
+    en: 'e.g. make it shorter; add that I have been a customer for 10 years',
+    hi: 'Jaise: chhota kariye; likhiye ki main 10 saal se customer hoon',
+    hd: 'जैसे: छोटा करिए; लिखिए कि मैं 10 साल से कस्टमर हूँ',
+  },
+  applyChange: { en: '✨ Rewrite with this change', hi: '✨ Is badlav ke saath dobara likhiye', hd: '✨ इस बदलाव के साथ दोबारा लिखिए' },
+  needKeyForChange: {
+    en: 'Rewriting needs the AI key. You can still edit the letter yourself.',
+    hi: 'Dobara likhne ke liye AI key chahiye. Aap letter khud badal sakte hain.',
+    hd: 'दोबारा लिखने के लिए AI की चाहिए। आप लेटर ख़ुद बदल सकते हैं।',
+  },
+  notUnderstood: { en: "Couldn't hear clearly. Say it again, or type below.", hi: 'Awaaz saaf nahi aayi. Dobara boliye, ya neeche type kariye.', hd: 'आवाज़ साफ़ नहीं आई। दोबारा बोलिए, या नीचे टाइप करिए।' },
+  blockedTitle: { en: 'The Ombudsman cannot take this case', hi: 'Ombudsman yeh case nahi le sakta', hd: 'ओम्बड्समैन यह केस नहीं ले सकता' },
+  blockedBody: {
+    en: 'The Ombudsman cannot take this case: {reason}. Arzi will not draft an Ombudsman complaint for it. You can keep pursuing the bank, or take advice from a lawyer.',
+    hi: 'Ombudsman yeh case nahi le sakta: {reason}. Arzi iske liye Ombudsman complaint nahi banayegi. Aap bank se baat jaari rakh sakte hain, ya kisi vakil se salah le sakte hain.',
+    hd: 'ओम्बड्समैन यह केस नहीं ले सकता: {reason}। अर्ज़ी इसके लिए ओम्बड्समैन कंप्लेंट नहीं बनाएगी। आप बैंक से बात जारी रख सकते हैं, या किसी वकील से सलाह ले सकते हैं।',
+  },
+  bankFirstBody: {
+    en: 'Complain to the bank first. The Ombudsman comes 30 days after that.',
+    hi: 'Pehle bank ko complaint kariye. Ombudsman uske 30 din baad.',
+    hd: 'पहले बैंक को कंप्लेंट करिए। ओम्बड्समैन उसके 30 दिन बाद।',
+  },
+  waitTitle: { en: 'Wait for the bank', hi: 'Bank ka intezaar kariye', hd: 'बैंक का इंतज़ार करिए' },
+  waitBig: { en: "days until the bank's deadline, {date}.", hi: 'din, {date} tak bank ka jawab aana chahiye.', hd: 'दिन, {date} तक बैंक का जवाब आना चाहिए।' },
+  closedTitle: { en: 'The window has closed', hi: 'Samay seema khatam', hd: 'समय सीमा ख़त्म' },
+  resolvedTitle: { en: 'Resolved', hi: 'Hal ho gaya', hd: 'हल हो गया' },
+  ombSummary: {
+    en: "Complained to the bank on {complaint}; its 30 days ended {deadline} with no reply.",
+    hi: 'Bank ko complaint {complaint} ko ki, 30 din {deadline} ko poore hue, koi jawab nahi aaya.',
+    hd: 'बैंक को कंप्लेंट {complaint} को की, 30 दिन {deadline} को पूरे हुए, कोई जवाब नहीं आया।',
+  },
+  reliefHelp: {
+    en: 'What should the bank do for you? For example: "Refund the ₹1,300 late fee and the GST on it."',
+    hi: 'Bank aapke liye kya kare? Jaise: "₹1,300 late fee aur uska GST wapas kiya jaaye."',
+    hd: 'बैंक आपके लिए क्या करे? जैसे: "₹1,300 लेट फ़ीस और उसका GST वापस किया जाए।"',
+  },
+  addressHelp: {
+    en: 'Your postal address, with the 6-digit PIN code. The Ombudsman needs it to contact you.',
+    hi: 'Aapka poora pata, 6 ank ke PIN code ke saath. Ombudsman ko aapse sampark ke liye chahiye.',
+    hd: 'आपका पूरा पता, 6 अंक के पिन कोड के साथ। ओम्बड्समैन को आपसे संपर्क के लिए चाहिए।',
+  },
+  exactDate: { en: '"{phrase}": please give the exact date.', hi: '"{phrase}": kripya sahi tareekh bataiye.', hd: '"{phrase}": कृपया सही तारीख़ बताइए।' },
+  // early verdict
+  verdictWrongTitle: { en: 'This late fee looks wrong', hi: 'Yeh late fee galat lagti hai', hd: 'यह लेट फ़ीस ग़लत लगती है' },
+  verdictWrongBody: {
+    en: "Your payment was {days} day(s) late. Under RBI's rule, a late fee can be charged only when a payment is more than 3 days late. Next, a few details for your complaint.",
+    hi: 'Aapka payment {days} din late tha. RBI ke niyam mein late fee tabhi lag sakti hai jab payment 3 din se zyada late ho. Ab complaint ke liye thodi jaankari.',
+    hd: 'आपका पेमेंट {days} दिन लेट था। RBI के नियम में लेट फ़ीस तभी लग सकती है जब पेमेंट 3 दिन से ज़्यादा लेट हो। अब कंप्लेंट के लिए थोड़ी जानकारी।',
+  },
+  verdictAllowedTitle: { en: "This late fee looks allowed under RBI's rules", hi: 'RBI ke niyam ke hisaab se yeh late fee sahi lagti hai', hd: 'RBI के नियम के हिसाब से यह लेट फ़ीस सही लगती है' },
+  verdictAllowedLate: {
+    en: 'Your payment was {days} days late, more than the 3 days the rule gives, so the bank may charge a late fee.',
+    hi: 'Aapka payment {days} din late tha, jo niyam ke 3 din se zyada hai, isliye bank late fee le sakta hai.',
+    hd: 'आपका पेमेंट {days} दिन लेट था, जो नियम के 3 दिन से ज़्यादा है, इसलिए बैंक लेट फ़ीस ले सकता है।',
+  },
+  verdictAllowedMin: {
+    en: 'You paid less than the minimum amount due, so the bank may charge a late fee.',
+    hi: 'Aapne minimum amount due se kam bhara, isliye bank late fee le sakta hai.',
+    hd: 'आपने मिनिमम अमाउंट ड्यू से कम भरा, इसलिए बैंक लेट फ़ीस ले सकता है।',
+  },
+  verdictAllowedNext: {
+    en: 'You can still ask the bank to waive it as a request, but it will not be a rule-based complaint, and the Ombudsman is unlikely to order a refund.',
+    hi: 'Aap phir bhi bank se fee maaf karne ki request kar sakte hain, par yeh niyam wali complaint nahi hogi, aur Ombudsman se refund milna mushkil hai.',
+    hd: 'आप फिर भी बैंक से फ़ीस माफ़ करने की रिक्वेस्ट कर सकते हैं, पर यह नियम वाली कंप्लेंट नहीं होगी, और ओम्बड्समैन से रिफ़ंड मिलना मुश्किल है।',
+  },
+  verdictContinue: { en: 'Continue with the complaint', hi: 'Complaint aage badhaiye', hd: 'कंप्लेंट आगे बढ़ाइए' },
+  verdictStill: { en: 'Still write to the bank', hi: 'Phir bhi bank ko likhna hai', hd: 'फिर भी बैंक को लिखना है' },
+  verdictStop: { en: 'Stop here', hi: 'Yahin rukiye', hd: 'यहीं रुकिए' },
+  stoppedTitle: { en: 'Okay, stopped here', hi: 'Theek hai, yahin ruk gaye', hd: 'ठीक है, यहीं रुक गए' },
+  stoppedBody: {
+    en: 'Your answers are saved in "My complaints" in case you need them later.',
+    hi: 'Aapke jawab "Meri shikayatein" mein save hain, agar baad mein zaroorat pade.',
+    hd: 'आपके जवाब "मेरी शिकायतें" में सेव हैं, अगर बाद में ज़रूरत पड़े।',
+  },
+  home: { en: 'Home', hi: 'Shuruaat par jaiye', hd: 'शुरुआत पर जाइए' },
+  // language hint after speech
+  speakingEnglish: { en: 'You seem to be speaking English. Switch to English?', hi: 'Aap English mein bol rahe hain. English mein chalein?', hd: 'आप इंग्लिश में बोल रहे हैं। इंग्लिश में चलें?' },
+  speakingHindi: { en: 'You seem to be speaking Hindi. Switch to Hindi?', hi: 'Aap Hindi mein bol rahe hain. Hindi mein chalein?', hd: 'आप हिन्दी में बोल रहे हैं। हिन्दी में चलें?' },
+  switchYes: { en: 'Yes, switch', hi: 'Haan, badliye', hd: 'हाँ, बदलिए' },
+  switchNo: { en: 'No', hi: 'Nahi', hd: 'नहीं' },
+  resumeAsk: { en: 'Continue your last complaint?', hi: 'Pichhli shikayat jaari rakhein?', hd: 'पिछली शिकायत जारी रखें?' },
+  // progress stages
+  stageStory: { en: 'Your story', hi: 'Aapki baat', hd: 'आपकी बात' },
+  stageCheck: { en: 'Rule check', hi: 'Niyam ki jaanch', hd: 'नियम की जाँच' },
+  stageAct: { en: 'What to do', hi: 'Kya karna hai', hd: 'क्या करना है' },
+  // case status (My complaints)
+  stNotFinished: { en: 'Not finished', hi: 'Adhoori', hd: 'अधूरी' },
+  stComplain: { en: 'Letter to send', hi: 'Letter bhejna hai', hd: 'लेटर भेजना है' },
+  stWait: { en: 'Waiting for the bank', hi: 'Bank ka intezaar', hd: 'बैंक का इंतज़ार' },
+  stOmb: { en: 'Ombudsman complaint ready', hi: 'Ombudsman shikayat taiyaar', hd: 'ओम्बड्समैन शिकायत तैयार' },
+  stClosed: { en: 'Window closed', hi: 'Samay seema khatam', hd: 'समय सीमा ख़त्म' },
+  stResolved: { en: 'Resolved', hi: 'Hal ho gaya', hd: 'हल हो गया' },
+  stBlocked: { en: 'Ombudsman cannot take it', hi: 'Ombudsman nahi le sakta', hd: 'ओम्बड्समैन नहीं ले सकता' },
+  stStopped: { en: 'Stopped (fee looked allowed)', hi: 'Roka gaya (fee sahi lagi)', hd: 'रोका गया (फ़ीस सही लगी)' },
+  demoTag: { en: 'demo', hi: 'demo', hd: 'डेमो' },
+  // start screen
+  howTitle: { en: 'How it works', hi: 'Kaise kaam karti hai', hd: 'कैसे काम करती है' },
+  howBody: {
+    en: "1. Say or type what happened. 2. Arzi checks RBI's rules. 3. It tells you what to do today and by when. 4. It writes the letter to the bank, and has the Ombudsman complaint ready if needed.",
+    hi: '1. Apni baat boliye ya likhiye. 2. Arzi RBI ke niyam check karti hai. 3. Aaj kya karna hai aur kab tak, yeh batati hai. 4. Bank ko letter likhti hai, aur zaroorat pade toh Ombudsman ki shikayat taiyaar rakhti hai.',
+    hd: '1. अपनी बात बोलिए या लिखिए। 2. अर्ज़ी RBI के नियम चेक करती है। 3. आज क्या करना है और कब तक, यह बताती है। 4. बैंक को लेटर लिखती है, और ज़रूरत पड़े तो ओम्बड्समैन की शिकायत तैयार रखती है।',
+  },
+  soundCheck: { en: 'Sound check', hi: 'Awaaz check kariye', hd: 'आवाज़ चेक करिए' },
+  soundCloud: {
+    en: "Voice: OpenAI (via your key). Heard nothing? Check your computer's volume and that the Chrome tab isn't muted.",
+    hi: 'Awaaz: OpenAI (key se). Kuch sunai nahi diya? Computer ki volume aur Chrome tab ka mute check kariye.',
+    hd: 'आवाज़: OpenAI (की से)। कुछ सुनाई नहीं दिया? कंप्यूटर की वॉल्यूम और Chrome टैब का म्यूट चेक करिए।',
+  },
+  soundNone: { en: 'This browser has no speech voices. Please use Chrome.', hi: 'Is browser mein koi awaaz nahi mili. Chrome use kariye.', hd: 'इस ब्राउज़र में कोई आवाज़ नहीं मिली। Chrome यूज़ करिए।' },
+  soundBrowser: {
+    en: "Hindi voice: {hi} · English: {en}. Heard nothing? Check your computer's volume and that the Chrome tab isn't muted.",
+    hi: 'Hindi awaaz: {hi} · English: {en}. Kuch sunai nahi diya? Computer ki volume aur Chrome tab ka mute check kariye.',
+    hd: 'हिन्दी आवाज़: {hi} · इंग्लिश: {en}। कुछ सुनाई नहीं दिया? कंप्यूटर की वॉल्यूम और Chrome टैब का म्यूट चेक करिए।',
+  },
+  notFound: { en: 'not found', hi: 'nahi mili', hd: 'नहीं मिली' },
+  keysVoice: { en: 'Voice', hi: 'Awaaz', hd: 'आवाज़' },
+  keysSpeech: { en: 'Speech', hi: 'Bolne ki awaaz', hd: 'बोलने की आवाज़' },
+  keysNotSetDemo: { en: 'key not set (demo/typing)', hi: 'key set nahi (demo/typing)', hd: 'की सेट नहीं (डेमो/टाइपिंग)' },
+  keysNotSetTpl: { en: 'key not set (template letters)', hi: 'key set nahi (template letters)', hd: 'की सेट नहीं (टेम्पलेट लेटर)' },
+  keysBrowser: { en: 'browser', hi: 'browser', hd: 'ब्राउज़र' },
+  // timeline
+  tlToday: { en: 'Today: complain to the bank/card company', hi: 'Aaj: bank/card company ko complaint', hd: 'आज: बैंक/कार्ड कंपनी को कंप्लेंट' },
+  tlComplained: { en: 'Complained to the bank', hi: 'Bank ko complaint ki', hd: 'बैंक को कंप्लेंट की' },
+  tlDeadline: { en: "Bank's deadline to reply (30 days)", hi: 'Bank ke jawab ki aakhri tareekh (30 din)', hd: 'बैंक के जवाब की आख़िरी तारीख़ (30 दिन)' },
+  tlFrom: { en: 'You can go to the Ombudsman from', hi: 'Ombudsman ke paas ja sakte hain', hd: 'ओम्बड्समैन के पास जा सकते हैं' },
+  tlLast: { en: 'Last day for the Ombudsman ({n} days)', hi: 'Ombudsman ki aakhri tareekh ({n} din)', hd: 'ओम्बड्समैन की आख़िरी तारीख़ ({n} दिन)' },
+  // today's step
+  todayComplainHead: { en: 'Today, send this complaint to {issuer} and save the complaint number.', hi: 'Aaj yeh complaint {issuer} ko bhejiye aur complaint number save kariye.', hd: 'आज यह कंप्लेंट {issuer} को भेजिए और कंप्लेंट नंबर सेव करिए।' },
+  todayComplainSub: { en: 'Not to RBI yet. Bank first, or RBI will close the complaint.', hi: 'RBI ko abhi nahi. Pehle bank, warna RBI complaint band kar dega.', hd: 'RBI को अभी नहीं। पहले बैंक, वरना RBI कंप्लेंट बंद कर देगा।' },
+  todayWaitHead: { en: "Wait for the bank's reply until {date}.", hi: '{date} tak bank ke jawab ka intezaar kariye.', hd: '{date} तक बैंक के जवाब का इंतज़ार करिए।' },
+  todayWaitSub: { en: '{n} days left. If no reply, the Ombudsman complaint is ready.', hi: '{n} din baaki. Jawab na aaye toh Ombudsman complaint taiyaar hai.', hd: '{n} दिन बाक़ी। जवाब न आए तो ओम्बड्समैन कंप्लेंट तैयार है।' },
+  todayGoodwill: {
+    en: 'Note: the late fee looked allowed under the rules, so this is a request to waive it, not a rule-based complaint.',
+    hi: 'Dhyan dijiye: niyam ke hisaab se late fee sahi lagi thi, isliye yeh fee maaf karne ki request hai, niyam wali complaint nahi.',
+    hd: 'ध्यान दीजिए: नियम के हिसाब से लेट फ़ीस सही लगी थी, इसलिए यह फ़ीस माफ़ करने की रिक्वेस्ट है, नियम वाली कंप्लेंट नहीं।',
+  },
+  noReplyHint: {
+    en: 'No reply from the bank? Say "No reply came", or tap below.',
+    hi: 'Bank ka jawab nahi aaya? Boliye "Koi jawab nahi aaya", ya neeche dabaiye.',
+    hd: 'बैंक का जवाब नहीं आया? बोलिए "कोई जवाब नहीं आया", या नीचे दबाइए।',
+  },
+  switched: { en: 'Okay, I will speak in English.', hi: 'Theek hai, ab main Hindi mein bolungi.', hd: 'ठीक है, अब मैं हिन्दी में बोलूँगी।' },
+  bankFirstSay: { en: 'Before going to RBI, you must complain to the card company first.', hi: 'RBI se pehle, card company ko complaint karni hogi.', hd: 'RBI से पहले, कार्ड कंपनी को कंप्लेंट करनी होगी।' },
 };
 
-export const ui = (key, lang) => UI[key]?.[lang] ?? UI[key]?.en ?? key;
+export const ui = (key, lang) => (UI[key] ? pick(UI[key], lang) : key);
 
 // Fact cards shown on the confirm screen.
 export const FACT_FIELDS = [
-  { key: 'issuer', type: 'text', label: { en: 'Bank / card company', hi: 'Bank / card company' } },
-  { key: 'cardLast4', type: 'last4', label: { en: 'Card (last 4 digits only)', hi: 'Card (sirf aakhri 4 ank)' } },
-  { key: 'billAmount', type: 'money', label: { en: 'Bill amount', hi: 'Bill ki rakam' } },
-  { key: 'dueDate', type: 'date', label: { en: 'Due date', hi: 'Due date' } },
-  { key: 'paymentDate', type: 'date', label: { en: 'Paid on', hi: 'Payment ki date' } },
-  { key: 'paymentMode', type: 'text', label: { en: 'Paid by', hi: 'Kaise pay kiya' } },
-  { key: 'paidInFull', type: 'bool', label: { en: 'Paid in full (or at least minimum due)?', hi: 'Poora (ya kam se kam minimum due) bhara?' } },
-  { key: 'lateFee', type: 'money', label: { en: 'Late fee charged', hi: 'Late fee lagi' } },
-  { key: 'gst', type: 'money', label: { en: 'GST on the fee', hi: 'Fee par GST' } },
+  { key: 'issuer', type: 'text', label: { en: 'Bank / card company', hi: 'Bank / card company', hd: 'बैंक / कार्ड कंपनी' } },
+  { key: 'cardLast4', type: 'last4', label: { en: 'Card (last 4 digits only)', hi: 'Card (sirf aakhri 4 ank)', hd: 'कार्ड (सिर्फ़ आख़िरी 4 अंक)' } },
+  { key: 'billAmount', type: 'money', label: { en: 'Bill amount', hi: 'Bill ki rakam', hd: 'बिल की रक़म' } },
+  { key: 'dueDate', type: 'date', label: { en: 'Due date', hi: 'Due date', hd: 'ड्यू डेट' } },
+  { key: 'paymentDate', type: 'date', label: { en: 'Paid on', hi: 'Payment ki tareekh', hd: 'पेमेंट की तारीख़' } },
+  { key: 'paymentMode', type: 'text', label: { en: 'Paid by', hi: 'Kaise pay kiya', hd: 'कैसे पे किया' } },
+  { key: 'paidInFull', type: 'bool', label: { en: 'Paid in full (or at least minimum due)?', hi: 'Poora (ya kam se kam minimum due) bhara?', hd: 'पूरा (या कम से कम मिनिमम ड्यू) भरा?' } },
+  { key: 'lateFee', type: 'money', label: { en: 'Late fee charged', hi: 'Late fee lagi', hd: 'लेट फ़ीस लगी' } },
+  { key: 'gst', type: 'money', label: { en: 'GST on the fee', hi: 'Fee par GST', hd: 'फ़ीस पर GST' } },
 ];
 
-// Questions for missing details, asked one at a time.
+// Questions for missing details, asked one at a time. `help` is what Arzi says
+// when the user taps "I don't understand".
 export const QUESTIONS = {
-  complainedToBank: { type: 'bool', en: 'Have you already complained to the card company?', hi: 'Kya aapne card company ko complaint ki hai?', hi_deva: 'क्या आपने कार्ड कंपनी को शिकायत की है?' },
-  bankComplaintDate: { type: 'date', en: 'On what date did you complain?', hi: 'Complaint kis tareekh ko ki?', hi_deva: 'शिकायत किस तारीख़ को की?' },
-  bankComplaintNumber: { type: 'text', en: "What is the bank's complaint number?", hi: 'Bank ka complaint number bataiye.', hi_deva: 'बैंक का कंप्लेंट नंबर बताइए।' },
+  lateFee: {
+    type: 'money',
+    en: 'How much late fee was charged (in rupees, without GST)?',
+    hi: 'Kitni late fee lagi (rupaye mein, GST ke bina)?',
+    hd: 'कितनी लेट फ़ीस लगी (रुपये में, GST के बिना)?',
+    help: {
+      en: 'The late fee amount shown on your card statement, for example 1300. GST is shown separately.',
+      hi: 'Card statement par likhi late fee ki rakam, jaise 1300. GST alag likha hota hai.',
+      hd: 'कार्ड स्टेटमेंट पर लिखी लेट फ़ीस की रक़म, जैसे 1300। GST अलग लिखा होता है।',
+    },
+  },
+  dueDate: {
+    type: 'date',
+    en: 'What was the due date on your card bill?',
+    hi: 'Card bill ki due date kya thi?',
+    hd: 'कार्ड बिल की ड्यू डेट क्या थी?',
+    help: {
+      en: 'The due date is printed on your card statement: the last day to pay the bill without a late fee.',
+      hi: 'Due date aapke card statement par likhi hoti hai: bill bharne ki aakhri tareekh, bina late fee ke.',
+      hd: 'ड्यू डेट आपके कार्ड स्टेटमेंट पर लिखी होती है: बिल भरने की आख़िरी तारीख़, बिना लेट फ़ीस के।',
+    },
+  },
+  paymentDate: {
+    type: 'date',
+    en: 'On what date did you pay?',
+    hi: 'Payment kis tareekh ko kiya?',
+    hd: 'पेमेंट किस तारीख़ को किया?',
+    help: {
+      en: 'The date the money left your account. Check your UPI app or bank SMS.',
+      hi: 'Jis tareekh ko paisa aapke account se gaya. UPI app ya bank SMS mein dekhiye.',
+      hd: 'जिस तारीख़ को पैसा आपके अकाउंट से गया। UPI ऐप या बैंक SMS में देखिए।',
+    },
+  },
+  paidInFull: {
+    type: 'bool',
+    en: 'Did you pay at least the minimum amount due?',
+    hi: 'Kya aapne kam se kam minimum amount due bhara?',
+    hd: 'क्या आपने कम से कम मिनिमम अमाउंट ड्यू भरा?',
+    help: {
+      en: 'Your statement shows a "minimum amount due", a small part of the bill. If you paid at least that much (or the full bill), say yes.',
+      hi: 'Statement par "minimum amount due" likha hota hai, bill ka chhota hissa. Agar aapne itna (ya poora bill) bhara, toh haan boliye.',
+      hd: 'स्टेटमेंट पर "मिनिमम अमाउंट ड्यू" लिखा होता है, बिल का छोटा हिस्सा। अगर आपने इतना (या पूरा बिल) भरा, तो हाँ बोलिए।',
+    },
+  },
+  complainedToBank: {
+    type: 'bool',
+    en: 'Have you already complained to the card company?',
+    hi: 'Kya aapne card company ko complaint ki hai?',
+    hd: 'क्या आपने कार्ड कंपनी को कंप्लेंट की है?',
+    help: {
+      en: 'A written complaint: an email, the bank app or website, or at a branch, where you got a complaint number. A phone call without a number does not count.',
+      hi: 'Likhit complaint: email, bank app ya website, ya branch mein, jisme complaint number mila ho. Bina number ki phone call nahi ginti.',
+      hd: 'लिखित कंप्लेंट: ईमेल, बैंक ऐप या वेबसाइट, या ब्रांच में, जिसमें कंप्लेंट नंबर मिला हो। बिना नंबर की फ़ोन कॉल नहीं गिनती।',
+    },
+  },
+  bankComplaintDate: {
+    type: 'date',
+    en: 'On what date did you complain?',
+    hi: 'Complaint kis tareekh ko ki?',
+    hd: 'कंप्लेंट किस तारीख़ को की?',
+    help: { en: 'The date you sent the complaint to the bank.', hi: 'Jis tareekh ko aapne bank ko complaint bheji.', hd: 'जिस तारीख़ को आपने बैंक को कंप्लेंट भेजी।' },
+  },
+  bankComplaintNumber: {
+    type: 'text',
+    en: "What is the bank's complaint number?",
+    hi: 'Bank ka complaint number bataiye.',
+    hd: 'बैंक का कंप्लेंट नंबर बताइए।',
+    help: {
+      en: 'The reference number the bank gave you when you complained, often in the email or SMS reply.',
+      hi: 'Complaint karne par bank ne jo reference number diya, aksar email ya SMS jawab mein hota hai.',
+      hd: 'कंप्लेंट करने पर बैंक ने जो रेफ़रेंस नंबर दिया, अक्सर ईमेल या SMS जवाब में होता है।',
+    },
+  },
   bankReply: {
     type: 'choice',
     options: [
-      { value: 'none', en: 'No reply', hi: 'Koi jawab nahi' },
-      { value: 'unsatisfactory', en: 'Replied, not resolved', hi: 'Jawab aaya, hal nahi hua' },
-      { value: 'resolved', en: 'Resolved', hi: 'Hal ho gaya' },
+      { value: 'none', en: 'No reply', hi: 'Koi jawab nahi', hd: 'कोई जवाब नहीं' },
+      { value: 'unsatisfactory', en: 'Replied, not resolved', hi: 'Jawab aaya, hal nahi hua', hd: 'जवाब आया, हल नहीं हुआ' },
+      { value: 'resolved', en: 'Resolved', hi: 'Hal ho gaya', hd: 'हल हो गया' },
     ],
     en: 'Did the bank reply?',
     hi: 'Kya bank ne jawab diya?',
-    hi_deva: 'क्या बैंक ने जवाब दिया?',
+    hd: 'क्या बैंक ने जवाब दिया?',
+    help: { en: 'Choose what happened after you complained.', hi: 'Complaint ke baad kya hua, woh chuniye.', hd: 'कंप्लेंट के बाद क्या हुआ, वह चुनिए।' },
   },
-  issuer: { type: 'text', en: 'Which bank or card company?', hi: 'Kaunsa bank ya card company?', hi_deva: 'कौन सा बैंक या कार्ड कंपनी?' },
-  cardLast4: { type: 'last4', en: 'Last 4 digits of the card (only 4).', hi: 'Card ke aakhri chaar ank bataiye, sirf chaar.', hi_deva: 'कार्ड के आख़िरी चार अंक बताइए, सिर्फ़ चार।' },
-  dueDate: { type: 'date', en: 'What was the due date?', hi: 'Due date kya thi?', hi_deva: 'ड्यू डेट क्या थी?' },
-  paymentDate: { type: 'date', en: 'On what date did you pay?', hi: 'Payment kis tareekh ko kiya?', hi_deva: 'पेमेंट किस तारीख़ को किया?' },
-  paidInFull: { type: 'bool', en: 'Did you pay at least the minimum amount due?', hi: 'Kya aapne kam se kam minimum amount due bhara?', hi_deva: 'क्या आपने कम से कम मिनिमम अमाउंट ड्यू भरा?' },
-  paymentRef: { type: 'text', optional: true, en: 'What is the UPI reference number of the payment?', hi: 'Payment ka UPI reference number bataiye.', hi_deva: 'पेमेंट का यूपीआई रेफ़रेंस नंबर बताइए।' },
-  name: { type: 'text', en: 'Your full name?', hi: 'Aapka poora naam?', hi_deva: 'आपका पूरा नाम?' },
-  mobile: { type: 'tel', en: 'Your mobile number?', hi: 'Aapka mobile number?', hi_deva: 'आपका मोबाइल नंबर?' },
+  issuer: {
+    type: 'text',
+    en: 'Which bank or card company?',
+    hi: 'Kaunsa bank ya card company?',
+    hd: 'कौन सा बैंक या कार्ड कंपनी?',
+    help: { en: 'The name on your card, for example HDFC Bank or SBI Card.', hi: 'Card par jo naam likha hai, jaise HDFC Bank ya SBI Card.', hd: 'कार्ड पर जो नाम लिखा है, जैसे HDFC Bank या SBI Card।' },
+  },
+  cardLast4: {
+    type: 'last4',
+    en: 'Last 4 digits of the card (only 4).',
+    hi: 'Card ke aakhri chaar ank bataiye, sirf chaar.',
+    hd: 'कार्ड के आख़िरी चार अंक बताइए, सिर्फ़ चार।',
+    help: {
+      en: 'Only the last 4 digits printed on your card, like 3457. Never share the full card number.',
+      hi: 'Card par chhape sirf aakhri 4 ank, jaise 3457. Poora card number kabhi mat bataiye.',
+      hd: 'कार्ड पर छपे सिर्फ़ आख़िरी 4 अंक, जैसे 3457। पूरा कार्ड नंबर कभी मत बताइए।',
+    },
+  },
+  paymentRef: {
+    type: 'text',
+    optional: true,
+    en: 'What is the UPI reference number of the payment?',
+    hi: 'Payment ka UPI reference number bataiye.',
+    hd: 'पेमेंट का UPI रेफ़रेंस नंबर बताइए।',
+    help: {
+      en: 'A 12-digit number in your UPI app under the payment details (called UTR or reference). You can skip this.',
+      hi: 'UPI app mein payment details mein 12 ank ka number (UTR ya reference). Ise chhod bhi sakte hain.',
+      hd: 'UPI ऐप में पेमेंट डिटेल्स में 12 अंक का नंबर (UTR या रेफ़रेंस)। इसे छोड़ भी सकते हैं।',
+    },
+  },
+  name: {
+    type: 'text',
+    en: 'Your full name?',
+    hi: 'Aapka poora naam?',
+    hd: 'आपका पूरा नाम?',
+    help: { en: 'Your name as the bank knows it, for the letter.', hi: 'Letter ke liye aapka naam, jaise bank mein hai.', hd: 'लेटर के लिए आपका नाम, जैसे बैंक में है।' },
+  },
+  mobile: {
+    type: 'tel',
+    en: 'Your mobile number?',
+    hi: 'Aapka mobile number?',
+    hd: 'आपका मोबाइल नंबर?',
+    help: { en: 'The 10-digit mobile number registered with your bank.', hi: 'Bank mein registered 10 ank ka mobile number.', hd: 'बैंक में रजिस्टर्ड 10 अंक का मोबाइल नंबर।' },
+  },
 };
 
-// Spoken lines. {placeholders} are filled by the screen.
+// Lines Arzi speaks that are not shown elsewhere. {placeholders} are filled by the screen.
 export const SAY = {
-  greet: { en: "Namaste, I'm Arzi. Tell me your bank or card problem in your own words.", hi_deva: 'नमस्ते, मैं अर्ज़ी हूँ। बैंक या कार्ड की समस्या अपने शब्दों में बताइए।' },
+  greet: UI.greet,
   confirm: {
     en: 'Your bill was due on {due}, you paid on {paid}, and a late fee of {fee} rupees was charged. Is that right?',
-    hi_deva: 'आपका बिल {due} को ड्यू था, आपने {paid} को पे किया, और {fee} रुपये लेट फ़ीस लगी। सही है?',
+    hi: 'Aapka bill {due} ko due tha, aapne {paid} ko pay kiya, aur {fee} rupaye late fee lagi. Sahi hai?',
+    hd: 'आपका बिल {due} को ड्यू था, आपने {paid} को पे किया, और {fee} रुपये लेट फ़ीस लगी। सही है?',
   },
-  checkLate: { en: 'Before going to RBI, you must complain to the card company first.', hi_deva: 'पहले कार्ड कंपनी को शिकायत करनी होगी।' },
-  todayComplain: { en: 'Today, send this complaint to {issuer} and save the complaint number.', hi_deva: 'आज यह शिकायत कार्ड कंपनी को भेजिए और कंप्लेंट नंबर सेव करिए।' },
-  todayWait: { en: 'Wait for the reply until {deadline}.', hi_deva: '{deadline} तक जवाब का इंतज़ार कीजिए।' },
-  omb: { en: 'Your Ombudsman complaint is ready. You have {days} days left. The last day is {last}.', hi_deva: 'आपकी ओम्बड्समैन शिकायत तैयार है। आपके पास {days} दिन बाक़ी हैं। आख़िरी तारीख़ {last} है।' },
-  masked: { en: 'Never share an OTP, PIN or password. I have hidden it.', hi_deva: 'ओटीपी, पिन या पासवर्ड कभी किसी को मत बताइए। मैंने उसे छुपा दिया है।' },
-  notUnderstood: { en: "Couldn't hear clearly. Will you say it again?", hi_deva: 'आवाज़ साफ़ नहीं आई, दोबारा बोलेंगे?' },
+  todayComplain: UI.todayComplainHead,
+  todayWait: UI.todayWaitHead,
+  omb: {
+    en: 'Your Ombudsman complaint is ready. You have {days} days left. The last day is {last}.',
+    hi: 'Aapki Ombudsman shikayat taiyaar hai. Aapke paas {days} din baaki hain. Aakhri tareekh {last} hai.',
+    hd: 'आपकी ओम्बड्समैन शिकायत तैयार है। आपके पास {days} दिन बाक़ी हैं। आख़िरी तारीख़ {last} है।',
+  },
+  masked: {
+    en: 'Never share an OTP, PIN or password. I have hidden it.',
+    hi: 'OTP, PIN ya password kabhi kisi ko mat bataiye. Maine use chhupa diya hai.',
+    hd: 'OTP, PIN या पासवर्ड कभी किसी को मत बताइए। मैंने उसे छुपा दिया है।',
+  },
+  notUnderstood: UI.notUnderstood,
+  letterIntro: UI.letterIntro,
+  bankFirst: UI.bankFirstSay,
+  speakingEnglish: UI.speakingEnglish,
+  speakingHindi: UI.speakingHindi,
+  switched: UI.switched,
+};
+
+// Microphone labels.
+export const MIC = {
+  tapToStop: { en: 'Listening… tap to stop', hi: 'Sun rahi hoon… rokne ke liye dabaiye', hd: 'सुन रही हूँ… रोकने के लिए दबाइए' },
+  holdOrTap: { en: 'Hold to talk, or tap once', hi: 'Dabaa kar boliye, ya ek baar dabaiye', hd: 'दबा कर बोलिए, या एक बार दबाइए' },
+  noSound: {
+    en: "No sound reached the microphone. Check Chrome's mic (lock icon in the address bar) and your system input device.",
+    hi: 'Mic tak koi awaaz nahi pahunchi. Chrome ka mic (address bar mein lock icon) aur computer ka input device check kariye.',
+    hd: 'माइक तक कोई आवाज़ नहीं पहुँची। Chrome का माइक (एड्रेस बार में लॉक आइकन) और कंप्यूटर का इनपुट डिवाइस चेक करिए।',
+  },
+  denied: {
+    en: 'Microphone permission denied. Allow it from the lock icon in the address bar.',
+    hi: 'Mic ki permission nahi mili. Address bar ke lock icon se allow kariye.',
+    hd: 'माइक की परमिशन नहीं मिली। एड्रेस बार के लॉक आइकन से अलाउ करिए।',
+  },
+  none: { en: 'No microphone found.', hi: 'Koi microphone nahi mila.', hd: 'कोई माइक्रोफ़ोन नहीं मिला।' },
+  cantRecord: {
+    en: 'This browser cannot record audio here (it needs https or localhost).',
+    hi: 'Yeh browser yahan record nahi kar sakta (https ya localhost chahiye).',
+    hd: 'यह ब्राउज़र यहाँ रिकॉर्ड नहीं कर सकता (https या localhost चाहिए)।',
+  },
+};
+
+// Status pills on the rule check. For the fee rules the label is from the user's side.
+export const PILLS = {
+  default: {
+    red: { en: 'Problem', hi: 'Dikkat', hd: 'दिक़्क़त' },
+    amber: { en: 'To do', hi: 'Karna hai', hd: 'करना है' },
+    green: { en: 'OK', hi: 'Theek', hd: 'ठीक' },
+    grey: { en: 'Later', hi: 'Baad mein', hd: 'बाद में' },
+  },
+  lateFee: {
+    red: { en: 'In your favour', hi: 'Aapke paksh mein', hd: 'आपके पक्ष में' },
+    amber: { en: 'Need info', hi: 'Jaankari chahiye', hd: 'जानकारी चाहिए' },
+    green: { en: "In the bank's favour", hi: 'Bank ke paksh mein', hd: 'बैंक के पक्ष में' },
+    grey: { en: 'Later', hi: 'Baad mein', hd: 'बाद में' },
+  },
 };

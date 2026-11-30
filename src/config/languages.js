@@ -1,8 +1,12 @@
-// All languages live here. Adding one means adding its strings in strings.js
-// (ui + say) and, for speech, a browser voice code.
+// Three display modes. Both Hindi modes use the same Hindi words; only the
+// script on screen differs. Speech is always Devanagari for Hindi (see strings.js).
 export const LANGUAGES = [
-  { code: 'hi', label: 'हिन्दी', name: 'Hindi', ttsLang: 'hi-IN', sttHint: 'hi', script: 'Roman on screen, Devanagari for speech' },
-  { code: 'en', label: 'English', name: 'English', ttsLang: 'en-IN', sttHint: 'en', script: 'Latin' },
+  { code: 'en', label: 'English', name: 'English', ttsLang: 'en-IN', sttHint: 'en', dateStyle: 'en', dateLong: 'enLong' },
+  { code: 'hi', label: 'Hindi', name: 'Hindi (Roman script)', ttsLang: 'hi-IN', sttHint: 'hi', dateStyle: 'hi', dateLong: 'hi' },
+  { code: 'hd', label: 'हिन्दी', name: 'Hindi (Devanagari)', ttsLang: 'hi-IN', sttHint: 'hi', dateStyle: 'deva', dateLong: 'deva' },
 ];
 export const DEFAULT_LANG = 'hi';
-export const langInfo = (code) => LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
+export const langInfo = (code) => LANGUAGES.find((l) => l.code === code) || LANGUAGES[1];
+export const isHindi = (code) => code === 'hi' || code === 'hd';
+/** Key used by the letter templates for this mode. */
+export const tplLang = (code) => (code === 'en' ? 'en' : code === 'hd' ? 'hd' : 'hi');

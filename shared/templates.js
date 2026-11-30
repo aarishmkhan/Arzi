@@ -36,6 +36,8 @@ export function bankComplaint(f, ev, lang = 'en') {
   const refHi = f.paymentRef ? ` (reference ${f.paymentRef})` : '';
   const { fee, gst, total } = feeParts(f);
   const late = ev.lateFeeWrong;
+  // The rules allow the fee, but the user still wants to write: a polite waiver request, not a complaint.
+  const goodwill = ev.verdict === 'allowed' && fee > 0;
   const dl = Math.max(0, Math.round((Date.parse(f.paymentDate) - Date.parse(f.dueDate)) / 86400000));
   const relief = or(f.reliefSought, defaultRelief(f, ev) || '[What you want the bank to do]');
   const mode = or(f.paymentMode, 'online transfer');
@@ -44,7 +46,9 @@ export function bankComplaint(f, ev, lang = 'en') {
   if (lang === 'en') {
     const subject = late
       ? `Complaint: late fee wrongly charged on credit card ending ${last4}`
-      : `Complaint regarding my ${f.product === 'credit_card' ? `credit card ending ${last4}` : 'account'}`;
+      : goodwill
+        ? `Request to waive the late fee on credit card ending ${last4}`
+        : `Complaint regarding my ${f.product === 'credit_card' ? `credit card ending ${last4}` : 'account'}`;
     const facts = late
       ? `I hold the ${issuer} credit card ending ${last4}. My statement${f.billAmount ? ` amount of ${money(f.billAmount)}` : ''} was due on ${fmtDate(f.dueDate, 'enLong')}. I paid ${paidWhat} by ${mode} on ${fmtDate(f.paymentDate, 'enLong')}${ref}, ${dl} day${dl === 1 ? '' : 's'} after the due date.
 
@@ -66,16 +70,20 @@ I request you to:
 1. ${relief}
 2. Confirm the resolution in writing and give me the complaint reference number.
 
-Please resolve this within 30 days${f.product === 'credit_card' ? ', as required by para 85 of the same Directions' : ''}. If it is not resolved, I will approach the RBI Ombudsman under the Integrated Ombudsman Scheme, 2026.
+${
+  goodwill
+    ? 'I request this waiver as a one-time goodwill gesture. Please reply within 30 days.'
+    : `Please resolve this within 30 days${f.product === 'credit_card' ? `, as required by para 85 of the ${CCD}` : ''}. If it is not resolved, I will approach the RBI Ombudsman under the Integrated Ombudsman Scheme, 2026.`
+}
 
 Yours faithfully,
 ${name}
-Mobile: ${mobile}${f.product === 'credit_card' ? `\nCard: XXXX XXXX XXXX ${last4}` : ''}`;
+Mobile: ${mobile}${f.product === 'credit_card' ? `\nCredit card ending: XXXX XXXX XXXX ${last4}` : ''}`;
     return { subject, body };
   }
 
   if (lang === 'hi') {
-    const subject = late ? `Shikayat: card (aakhri ank ${last4}) par galat late fee` : `Shikayat: ${issuer}`;
+    const subject = late ? `Shikayat: card (aakhri ank ${last4}) par galat late fee` : goodwill ? `Request: card (aakhri ank ${last4}) par late fee maaf karne ke liye` : `Shikayat: ${issuer}`;
     const body = late
       ? `Seva mein,
 Grievance Redressal Officer, ${issuer}
@@ -108,13 +116,50 @@ Vishay: ${subject}
 
 ${or(f.storySummary, '[Kya hua, tareekh aur rakam ke saath]')}
 
-Meri maang: ${relief}
+Meri maang: ${goodwill ? `${money(fee)} late fee ek baar ki suvidha ke roop mein maaf ki jaaye.` : relief}
 
-Kripya 30 din mein samadhan karein. Aisa na hone par main RBI Ombudsman ke paas jaaunga/jaaungi.
+${goodwill ? 'Kripya 30 din mein jawab dijiye.' : 'Kripya 30 din mein samadhan karein. Aisa na hone par main RBI Ombudsman ke paas jaaunga/jaaungi.'}
 
 Bhavdiya,
 ${name}
 Mobile: ${mobile}`;
+    return { subject, body };
+  }
+
+  if (lang === 'hd') {
+    const D = (iso) => fmtDate(iso, 'deva');
+    const subject = late ? `शिकायत: कार्ड (आख़िरी अंक ${last4}) पर ग़लत लेट फ़ीस` : goodwill ? `रिक्वेस्ट: कार्ड (आख़िरी अंक ${last4}) पर लेट फ़ीस माफ़ करने के लिए` : `शिकायत: ${issuer}`;
+    const nameD = or(f.name, '[आपका नाम]');
+    const mobileD = or(f.mobile, '[मोबाइल नंबर]');
+    const refD = f.paymentRef ? ` (रेफ़रेंस ${f.paymentRef})` : '';
+    const head = `सेवा में,
+ग्रीवेंस रिड्रेसल ऑफ़िसर, ${issuer}
+
+तारीख़: ${D(today)}
+
+विषय: ${subject}
+
+महोदय/महोदया,
+
+`;
+    const tail = `
+
+${goodwill ? 'कृपया 30 दिन में जवाब दीजिए।' : 'कृपया 30 दिन में समाधान करें। ऐसा न होने पर मैं आरबीआई ओम्बड्समैन के पास जाऊँगा/जाऊँगी।'}
+
+भवदीय,
+${nameD}
+मोबाइल: ${mobileD}${f.product === 'credit_card' ? `\nक्रेडिट कार्ड, आख़िरी अंक: XXXX XXXX XXXX ${last4}` : ''}`;
+    const body = late
+      ? `${head}मेरे पास ${issuer} का क्रेडिट कार्ड है, जिसके आख़िरी चार अंक ${last4} हैं। मेरा बिल${f.billAmount ? ` ${money(f.billAmount)} का` : ''} ${D(f.dueDate)} को ड्यू था। मैंने ${D(f.paymentDate)} को ${mode} से ${f.paidInFull ? 'पूरा ' : ''}पेमेंट किया${refD}, यानी ड्यू डेट के ${dl} दिन बाद।
+
+मेरे कार्ड पर ${money(fee)} लेट फ़ीस${gst ? ` और ${money(gst)} जीएसटी` : ''} लगाई गई है। आरबीआई कार्ड डायरेक्शंस 2025 के पैरा 23(5) के अनुसार, लेट फ़ीस तभी लग सकती है जब पेमेंट तीन दिन से ज़्यादा लेट हो। मेरा पेमेंट सिर्फ़ ${dl} दिन लेट था, इसलिए यह फ़ीस नियम के ख़िलाफ़ है।
+
+मेरी माँग:
+1. ${gst ? `${money(fee)} लेट फ़ीस और ${money(gst)} जीएसटी, कुल ${money(total)}, वापस किए जाएँ।` : `${money(fee)} लेट फ़ीस वापस की जाए।`}
+2. इसकी लिखित पुष्टि और कंप्लेंट नंबर दिया जाए।${tail}`
+      : `${head}${or(f.storySummary, '[क्या हुआ, तारीख़ और रक़म के साथ]')}
+
+मेरी माँग: ${goodwill ? `${money(fee)} लेट फ़ीस एक बार की सुविधा के रूप में माफ़ की जाए।` : relief}${tail}`;
     return { subject, body };
   }
 
@@ -198,6 +243,25 @@ Online bhariye: https://cms.rbi.org.in
 
 Aakhri tareekh: ${fmtDate(t.lastDay, 'hi')}`;
     return { subject: 'RBI Ombudsman ko shikayat', body };
+  }
+
+  if (lang === 'hd') {
+    const D = (iso) => fmtDate(iso, 'deva');
+    const body = `आरबीआई ओम्बड्समैन को शिकायत
+इंटीग्रेटेड ओम्बड्समैन स्कीम 2026 के तहत
+ऑनलाइन भरिए: https://cms.rbi.org.in
+
+1. शिकायतकर्ता: ${or(f.name, '[नाम]')}, मोबाइल ${or(f.mobile, '[मोबाइल]')}, पता: ${or(f.address, '[पूरा पता, पिन कोड के साथ]')}
+2. किसके ख़िलाफ़: ${issuer}${f.product === 'credit_card' ? `, कार्ड के आख़िरी अंक ${last4}` : ''}
+3. बैंक को कंप्लेंट: नंबर ${or(f.bankComplaintNumber, '[कंप्लेंट नंबर]')}, तारीख़ ${D(t.complaintDate)}। ${f.bankReply === 'unsatisfactory' ? 'बैंक का जवाब ठीक नहीं था।' : `30 दिन में (${D(t.deadline)} तक) कोई समाधान नहीं मिला।`}
+4. क्या हुआ: ${ev.lateFeeWrong ? `बिल ${D(f.dueDate)} को ड्यू था, पेमेंट ${D(f.paymentDate)} को किया (${dl} दिन बाद)। ${money(fee)} लेट फ़ीस${gst ? ` और ${money(gst)} जीएसटी` : ''} लगाई गई।` : or(f.storySummary, '[क्या हुआ]')}
+5. नियम: ${ev.lateFeeWrong ? 'आरबीआई कार्ड डायरेक्शंस 2025, पैरा 23(5): लेट फ़ीस सिर्फ़ तीन दिन से ज़्यादा लेट होने पर। पैरा 85: 30 दिन में जवाब।' : 'बैंक ने 30 दिन में समाधान नहीं किया।'}
+6. माँग: ${ev.lateFeeWrong && gst ? `${money(total)} वापस किए जाएँ।` : relief}
+7. साथ में लगाइए: कार्ड स्टेटमेंट, पेमेंट का सबूत, बैंक को की गई कंप्लेंट, बैंक का जवाब (अगर आया)।
+8. घोषणा: यह मामला किसी कोर्ट या फ़ोरम में नहीं है।
+
+आख़िरी तारीख़: ${D(t.lastDay)}`;
+    return { subject: 'आरबीआई ओम्बड्समैन को शिकायत', body };
   }
 
   const body = `यह आपकी आरबीआई ओम्बड्समैन शिकायत है, ${issuer} के ख़िलाफ़। इसमें बैंक को की गई आपकी शिकायत का नंबर और तारीख़ है, और लिखा है कि तीस दिन में हल नहीं हुआ। ${ev.lateFeeWrong ? `इसमें लिखा है कि पेमेंट सिर्फ़ ${dl} दिन लेट था, इसलिए लेट फ़ीस नियम के ख़िलाफ़ है, और आप ${gst ? `कुल ${total} रुपये` : 'फ़ीस'} वापस माँग रहे हैं।` : ''} इसे सी एम एस पोर्टल पर भरिए। आख़िरी तारीख़ ${fmtDate(t.lastDay, 'deva')} है।`;

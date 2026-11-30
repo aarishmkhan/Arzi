@@ -147,7 +147,7 @@ export function parseJSONLoose(text) {
 }
 
 // Whisper sometimes "hears" these in silence or noise.
-const HALLUCINATIONS = [/^thank(s| you)( for watching)?[.!]*$/i, /^(you|bye)[.!]*$/i, /^धन्यवाद[।.!]*$/u, /^subtitles? by/i, /^\W*$/u];
+const HALLUCINATIONS = [/^thank(s| you)( for watching)?[.!]*$/i, /^(you|bye)[.!]*$/i, /^धन्यवाद[।.!]*$/u, /^subtitles? by/i, /^[\p{P}\p{S}\s]*$/u]; // last one: only punctuation/symbols. (\W would also match all-Devanagari text and drop every Hindi transcript.)
 export function looksUnreliable(text) {
   const t = String(text || '').trim();
   if (t.length < 3) return true;

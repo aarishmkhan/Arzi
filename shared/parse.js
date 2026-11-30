@@ -89,7 +89,13 @@ function findAmounts(text) {
     const raw = m[1] || m[2];
     out.push({ value: Number(raw.replace(/,/g, '')), index: m.index, len: m[0].length });
   }
-  return out;
+  // A bare number right before a fee word, with no ₹ / "rupaye": "1,300 late fee", "500 ka charge".
+  const feeRe = new RegExp(`${NUM}\\s*(?:ki |ka |की |का )?(?=late ?fee|late ?charge|fees?\\b|penalty|charge|jurmana|फ़ीस|फीस|लेट फ़ीस|जुर्माना|चार्ज)`, 'giu');
+  for (const m of text.matchAll(feeRe)) {
+    if (out.some((o) => m.index < o.index + o.len && o.index < m.index + m[0].length)) continue;
+    out.push({ value: Number(m[1].replace(/,/g, '')), index: m.index, len: m[0].length });
+  }
+  return out.sort((a, b) => a.index - b.index);
 }
 
 const AMOUNT_KINDS = [
@@ -132,6 +138,8 @@ export function parseStory(text, today, banksDoc) {
   const notes = [];
 
   if (/(credit ?card|क्रेडिट ?कार्ड|card (ka |ki )?bill|कार्ड|\bcard\b)/i.test(t) && !/debit ?card|डेबिट/i.test(t)) facts.product = 'credit_card';
+  // What the complaint is about, from its words (an amount may be missing or misheard).
+  if (/(late ?fee|late ?charge|late payment (fee|charge)|penalty|jurmana|lait fee|लेट ?फ़ीस|लेट ?फीस|जुर्माना|पेनल्टी)/i.test(t)) facts.complaintKind = 'late_fee';
 
   // Dates → due / payment by nearest keyword; fallback earlier=due, later=payment
   const dates = findDates(t, today);

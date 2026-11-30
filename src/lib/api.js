@@ -15,8 +15,8 @@ async function call(path, opts) {
 
 export const getHealth = () => call('/api/health');
 
-export const transcribe = (blob, lang) =>
-  call(`/api/transcribe?lang=${encodeURIComponent(lang)}`, {
+export const transcribe = (blob, lang, script = 'roman') =>
+  call(`/api/transcribe?lang=${encodeURIComponent(lang)}&script=${encodeURIComponent(script)}`, {
     method: 'POST',
     headers: { 'Content-Type': blob.type || 'audio/webm' },
     body: blob,
