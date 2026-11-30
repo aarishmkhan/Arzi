@@ -8,7 +8,10 @@ const TO_HI = /(speak|talk|reply|answer)\b.{0,15}\bhindi\b|\bhindi\s+(mein|me|ma
 const NO_REPLY = /(koi\s+)?jawab\s+(nahi|nahin|nai)\s+(aaya|aya)|\bno\s+(reply|response)\b|didn'?t\s+(reply|respond)|(कोई\s+)?जवाब\s+नहीं\s+आया/iu;
 
 export function matchCommand(text) {
-  const t = String(text || '');
+  const t = String(text || '').trim();
+  // Only a short phrase is a command. A story that merely mentions "Hindi" or
+  // "no response" ("customer care Hindi mein baat nahi karte…") is kept as the story.
+  if (t.split(/\s+/).filter(Boolean).length > 6) return null;
   if (TO_EN.test(t)) return 'toEnglish';
   if (TO_HI.test(t)) return 'toHindi';
   if (NO_REPLY.test(t)) return 'noReply';

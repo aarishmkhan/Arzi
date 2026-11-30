@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onSpeakingChange, isSpeaking, stop } from '../lib/tts.js';
+import { onSpeakingChange, isSpeaking, stop, onSpokenChange, currentSpoken, splitSentences } from '../lib/tts.js';
 import { ui, pick, PILLS } from '../config/strings.js';
 
 /** Status label. For the late-fee rule it says whose favour the rule is in. */
@@ -86,7 +86,41 @@ export function QuestionBar({ done, total }) {
 }
 
 /** Field error / warning in the current mode's words. */
-export function FieldMsg({ msg, lang, warn }) {
+export function FieldMsg({ msg, lang, warn, id }) {
   if (!msg) return null;
-  return <div className={`banner small ${warn ? 'warn' : 'err'}`} role="alert">{pick(msg, lang)}</div>;
+  return (
+    <div className={`banner small ${warn ? 'warn' : 'err'}`} role="alert">
+      {id ? <Spoken id={id} text={pick(msg, lang)} /> : pick(msg, lang)}
+    </div>
+  );
+}
+
+/** What Arzi is saying right now: { id, i, n } or null. */
+export function useSpokenNow() {
+  const [cur, setCur] = useState(currentSpoken());
+  useEffect(() => onSpokenChange(setCur), []);
+  return cur;
+}
+
+/**
+ * Text that Arzi also says aloud. While it is being said, the sentence being
+ * spoken is highlighted. Both Hindi modes speak the same sentences that are
+ * shown, so sentence i on screen is sentence i being spoken. If the counts
+ * ever differ, the whole text is highlighted instead.
+ */
+export function Spoken({ id, text, as: Tag = 'span', className = '', style }) {
+  const cur = useSpokenNow();
+  if (!cur || cur.id !== id) return <Tag className={className} style={style} data-say={id}>{text}</Tag>;
+  const parts = splitSentences(text);
+  if (parts.length !== cur.n) return <Tag className={`${className} speaking`} style={style} data-say={id}>{text}</Tag>;
+  return (
+    <Tag className={className} style={style} data-say={id}>
+      {parts.map((p, i) => (
+        <span key={i} className={i === cur.i ? 'speaking' : ''}>
+          {p}
+          {i < parts.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </Tag>
+  );
 }

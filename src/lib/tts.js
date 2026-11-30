@@ -21,6 +21,20 @@ let audioEl = null;
 let aborter = null;
 let listening = false; // the mic is recording: Arzi must not talk over the user
 const audioCache = new Map(); // lang|text -> Promise<Blob>, so prefetched lines play instantly
+// Which line (id) and which sentence of it Arzi is saying right now, so the screen can highlight it.
+let current = null; // { id, i, n } or null
+const spokenListeners = new Set();
+function setCurrent(v) {
+  current = v;
+  spokenListeners.forEach((fn) => fn(v));
+}
+export function onSpokenChange(fn) {
+  spokenListeners.add(fn);
+  return () => spokenListeners.delete(fn);
+}
+export function currentSpoken() {
+  return current;
+}
 
 /** Called by the mic. While it records, any speech is stopped and new speech is dropped. */
 export function setListening(on) {
@@ -117,6 +131,7 @@ export function stop() {
   aborter = null;
   queue = [];
   setSpeaking(false);
+  setCurrent(null);
 }
 
 /**
@@ -140,13 +155,13 @@ export function speechText(text, bcp47 = 'hi-IN') {
     .replace(/(\d),(?=\d)/g, '$1');
 }
 
-export async function speak(rawText, bcp47 = 'hi-IN') {
+export async function speak(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
   if (!rawText || listening) return 'ok';
   const text = speechText(rawText, bcp47);
   stop();
   const mine = gen;
   if (cloud) {
-    const r = await speakCloud(text, bcp47, mine);
+    const r = await speakCloud(text, bcp47, mine, id);
     if (r === 'ok' || mine !== gen) return 'ok';
     // server voice failed: fall back to the browser's voice below
   }
@@ -156,6 +171,7 @@ export async function speak(rawText, bcp47 = 'hi-IN') {
   const voice = pickVoice(bcp47);
   if (!voice && voices.length) return 'novoice';
   const parts = splitSentences(text);
+  const n = parts.length;
   setSpeaking(true);
   pending = setTimeout(() => {
     if (mine !== gen) return;
@@ -180,7 +196,8 @@ export async function speak(rawText, bcp47 = 'hi-IN') {
         }
         if (i === parts.length - 1) setSpeaking(false);
       };
-      if (i === parts.length - 1) u.onend = () => setSpeaking(false);
+      u.onstart = () => mine === gen && id && setCurrent({ id, i, n });
+      if (i === parts.length - 1) u.onend = () => (setSpeaking(false), mine === gen && setCurrent(null));
       return u;
     });
     queue.forEach((u) => synth.speak(u));
@@ -234,17 +251,20 @@ async function fetchAudio(text, lang, signal) {
   return URL.createObjectURL(blob);
 }
 
-/** Start generating the server voice for a line now, so it plays without delay later. */
-export function prefetch(text, bcp47 = 'hi-IN') {
-  if (!cloud || !text) return;
+/** Lines with an id are voiced sentence by sentence (so the screen can follow along); long reads in bigger chunks. */
+const chunksFor = (text, id) => (id ? splitSentences(text) : chunkText(text));
+
+/** Start generating the server voice for a line now, so it plays without delay later. Pass the same id as speak(). */
+export function prefetch(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
+  if (!cloud || !rawText) return;
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
-  for (const c of chunkText(text)) getBlob(c, lang).catch(() => {});
+  for (const c of chunksFor(speechText(rawText, bcp47), id)) getBlob(c, lang).catch(() => {});
 }
 
 /** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */
-async function speakCloud(text, bcp47, mine) {
+async function speakCloud(text, bcp47, mine, id) {
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
-  const chunks = chunkText(text);
+  const chunks = chunksFor(text, id);
   aborter = new AbortController();
   const signal = aborter.signal;
   setSpeaking(true);
@@ -268,6 +288,7 @@ async function speakCloud(text, bcp47, mine) {
     next?.catch(() => {});
     const a = new Audio(url);
     audioEl = a;
+    if (id) setCurrent({ id, i, n: chunks.length });
     try {
       await a.play();
     } catch (e) {
@@ -288,7 +309,10 @@ async function speakCloud(text, bcp47, mine) {
     URL.revokeObjectURL(url);
     if (mine !== gen) return 'ok';
   }
-  if (mine === gen) setSpeaking(false);
+  if (mine === gen) {
+    setSpeaking(false);
+    setCurrent(null);
+  }
   return 'ok';
 }
 

@@ -5,14 +5,17 @@ import { money, COMPLAINT_TYPES } from '../../shared/engine.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { digitGroups, prefetch } from '../lib/tts.js';
 import { extractFacts } from '../lib/api.js';
-import { checkField, spokenDigits, numberWordsToDigits, DIGIT_FIELDS } from '../../shared/numbers.js';
+import { checkField, spokenDigits, numberWordsToDigits, dayWordsToDigits, typedMobile, DIGIT_FIELDS } from '../../shared/numbers.js';
 import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
-import { QuestionBar, FieldMsg } from '../components/bits.jsx';
+import { QuestionBar, FieldMsg, Spoken, useSpokenNow } from '../components/bits.jsx';
+import { SAY, pick } from '../config/strings.js';
 
-const YES = /^\s*(haan|ha|haa|haanji|han|hān|yes|yeah|yep|sahi|theek|thik|bilkul|ji haan|ji|हाँ|हां|हा|सही|ठीक|बिल्कुल|जी)\b/iu;
-const NO = /(\bnahi\b|\bnahin\b|\bnai\b|\bno\b|\bnope\b|नहीं|नही|ना\b)/iu;
+// Word edges written as (?<![\p{L}\p{M}]) / (?![\p{L}\p{M}]): JavaScript's \b only knows English letters,
+// so "हाँ\b" can never match (that bug made a spoken Devanagari "yes" fail).
+const YES = /^\s*(haan|ha|haa|haanji|han|hān|yes|yeah|yep|sahi|theek|thik|bilkul|ji haan|ji|हाँ|हां|हा|सही|ठीक|बिल्कुल|जी)(?![\p{L}\p{M}])/iu;
+const NO = /(?<![\p{L}\p{M}])(nahi|nahin|nai|no|nope|नहीं|नही|ना)(?![\p{L}\p{M}])/iu;
 
 /** "haan" / "nahi" (any script) → true / false, or null if unclear. */
 export function yesNo(text) {
@@ -24,10 +27,13 @@ export function yesNo(text) {
 /** Spoken or typed answer → value for a question type, before field checks. */
 function fromSpeech(key, type, text, today) {
   if (DIGIT_FIELDS.has(key)) return spokenDigits(text);
-  if (type === 'date') return findDates(numberWordsToDigits(text), today)[0]?.iso || '';
+  if (type === 'date') return findDates(dayWordsToDigits(numberWordsToDigits(text)), today)[0]?.iso || '';
   if (key === 'paymentRef' || key === 'bankComplaintNumber' || type === 'money') return numberWordsToDigits(text);
   return text.replace(/[^\p{L}\p{M}\p{N} ,./-]/gu, '').trim();
 }
+
+/** The question for a key; account complaints get the bank (not card company) wording. */
+const questionFor = (key, facts) => QUESTIONS[key === 'complainedToBank' && facts.product !== 'credit_card' ? 'complainedToBankAccount' : key];
 
 function display(field, v, ctx) {
   if (v == null || v === '') return '—';
@@ -83,8 +89,15 @@ export function Confirm({ ctx }) {
   const [editing, setEditing] = useState(null);
   const [heard, setHeard] = useState('');
   const spoke = useRef(false);
+  const canSummarise = !!(f.dueDate && f.paymentDate && f.lateFee);
+  // The same sentence Arzi says, shown on screen (dates and amount in this mode's style).
+  const summary = canSummarise
+    ? fillText(pick(SAY.confirm, lang), { due: ctx.date(f.dueDate, true).replace(/ \d{4}$/, ''), paid: ctx.date(f.paymentDate, true).replace(/ \d{4}$/, ''), fee: String(Math.round(Number(f.lateFee))) })
+    : '';
 
   useEffect(() => {
+    // Get the first questions' voice ready while the user checks the cards.
+    for (const k of ctx.ev.missingForBank.slice(0, 2)) ctx.prefetchSay(questionFor(k, f), {}, { id: 'q-' + k });
     if (spoke.current) return;
     spoke.current = true;
     const style = lang === 'en' ? 'enLong' : 'deva';
@@ -118,6 +131,7 @@ export function Confirm({ ctx }) {
           <div>“{c.story}”</div>
         </div>
       )}
+      {summary && <Spoken id="confirm" as="p" className="spoken-line" text={summary} />}
       <p className="muted small">{t('confirmHint')}</p>
       {c.bankCandidates?.length > 1 && (
         <div className="card stack">
@@ -201,13 +215,14 @@ function Verdict({ ctx, onDone }) {
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
-    say({ en: lines.map((o) => o.en).join(' '), hd: lines.map((o) => o.hd).join(' ') });
+    say({ en: lines.map((o) => o.en).join(' '), hd: lines.map((o) => o.hd).join(' ') }, {}, { id: 'verdict' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const seen = (patch = {}) => (update({ verdictSeen: true, ...patch }), onDone?.());
   const cls = v === 'wrong' ? 'green' : v === 'allowed' ? 'red' : 'amber';
+  const now = useSpokenNow();
   return (
-    <div className={`card rule ${cls} stack`}>
+    <div className={`card rule ${cls} stack ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
       <h3>{L(lines[0])}</h3>
       {lines.slice(1).map((o, i) => (
         <div key={i}>{L(o)}</div>
@@ -247,7 +262,7 @@ export function Missing({ ctx }) {
   // Only types with a rule that judges the case get a verdict card; other complaints go straight to the process questions.
   const showVerdict = !c.verdictSeen && ev.decisiveMissing.length === 0 && (ev.verdict === 'wrong' || ev.verdict === 'allowed');
   const key = showVerdict ? null : queue[0];
-  const q = key ? QUESTIONS[key] : null;
+  const q = key ? questionFor(key, c.facts) : null;
   const [v, setV] = useState('');
   const [err, setErr] = useState(null);
   const [warn, setWarn] = useState(null);
@@ -257,7 +272,7 @@ export function Missing({ ctx }) {
 
   // Generate the voice for the upcoming questions now, so each plays without delay.
   useEffect(() => {
-    for (const k of queue.slice(0, 4)) prefetch(spoken(QUESTIONS[k], lang), langInfo(lang).ttsLang);
+    for (const k of queue.slice(0, 4)) ctx.prefetchSay(questionFor(k, c.facts), {}, { id: 'q-' + k });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue.join(','), lang]);
 
@@ -273,7 +288,7 @@ export function Missing({ ctx }) {
       setErr(null);
       setWarn(null);
       setHelp(false);
-      say(q);
+      say(q, {}, { id: 'q-' + key });
     }
   }, [key, q, go, say, showVerdict]);
 
@@ -287,7 +302,7 @@ export function Missing({ ctx }) {
 
   const fail = (msg) => {
     setErr(msg);
-    say(msg);
+    say(msg, {}, { id: 'err' });
   };
   const answer = (val) => {
     if (val === '' || val == null) return;
@@ -297,7 +312,7 @@ export function Missing({ ctx }) {
       // Show the warning once; a second Save keeps the value.
       setWarn(r.warn);
       setV(String(r.value));
-      say(r.warn);
+      say(r.warn, {}, { id: 'warn' });
       return;
     }
     answered.current += 1;
@@ -336,13 +351,13 @@ export function Missing({ ctx }) {
           <span className="spacer">
             {t('question')} {answered.current + 1} / {total}
           </span>
-          <button className="linkish small" data-keep-speech onClick={() => (setHelp(true), say(q.help))}>
+          <button className="linkish small" data-keep-speech onClick={() => (setHelp(true), say(q.help, {}, { id: 'help-' + key }))}>
             ❓ {t('dontUnderstand')}
           </button>
         </div>
         <QuestionBar done={answered.current} total={total} />
-        <h3 style={{ fontSize: '1.15rem' }}>{L(q)}</h3>
-        {help && <div className="banner info small">{L(q.help)}</div>}
+        <Spoken id={'q-' + key} as="h3" style={{ fontSize: '1.15rem' }} text={L(q)} />
+        {help && <Spoken id={'help-' + key} as="div" className="banner info small" text={L(q.help)} />}
         {q.type === 'bool' && (
           <div className="row">
             <button className="btn" onClick={() => answer(true)}>{t('yes')}</button>
@@ -361,10 +376,10 @@ export function Missing({ ctx }) {
             <input
               type={q.type === 'date' ? 'date' : q.type === 'tel' ? 'tel' : 'text'}
               inputMode={q.type === 'last4' || q.type === 'tel' || q.type === 'money' || key === 'paymentRef' ? 'numeric' : undefined}
-              maxLength={q.type === 'last4' ? 4 : q.type === 'tel' ? 14 : undefined}
+              maxLength={q.type === 'last4' ? 4 : q.type === 'tel' ? 10 : undefined}
               max={q.type === 'date' ? today : undefined}
               value={v}
-              onChange={(e) => (setV(e.target.value), setErr(null), setWarn(null))}
+              onChange={(e) => (setV(q.type === 'tel' ? typedMobile(e.target.value) : e.target.value), setErr(null), setWarn(null))}
               onKeyDown={(e) => e.key === 'Enter' && answer(v.trim())}
               autoFocus
             />
@@ -373,8 +388,8 @@ export function Missing({ ctx }) {
                 {lang === 'en' ? 'Check' : lang === 'hd' ? 'चेक करिए' : 'Check kariye'}: {digitGroups(v)}
               </div>
             )}
-            <FieldMsg msg={err} lang={lang} />
-            <FieldMsg msg={warn} lang={lang} warn />
+            <FieldMsg msg={err} lang={lang} id="err" />
+            <FieldMsg msg={warn} lang={lang} warn id="warn" />
             <div className="row">
               <button className="btn" disabled={!String(v).trim()} onClick={() => answer(String(v).trim())}>{t('save')}</button>
               {q.optional && (
@@ -383,13 +398,14 @@ export function Missing({ ctx }) {
             </div>
           </>
         )}
-        {!['text', 'tel', 'last4', 'money', 'date'].includes(q.type) && <FieldMsg msg={err} lang={lang} />}
+        {!['text', 'tel', 'last4', 'money', 'date'].includes(q.type) && <FieldMsg msg={err} lang={lang} id="err" />}
         {demoAns !== undefined && (
           <button className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => answer(demoAns)}>
             {t('useDemo')}: {typeof demoAns === 'boolean' ? (demoAns ? t('yes') : t('no')) : digitGroups(demoAns)}
           </button>
         )}
-        {sttReady && <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} />}
+        {/* A name goes into the English letter, so it is transcribed in Roman letters even in Devanagari mode. */}
+        {sttReady && <Mic lang={lang} sttReady compact roman={key === 'name'} onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} />}
       </div>
     </>
   );

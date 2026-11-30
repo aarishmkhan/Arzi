@@ -175,6 +175,11 @@ export const UI = {
   waitBig: { en: "days until the bank's deadline, {date}.", hi: 'din, {date} tak bank ka jawab aana chahiye.', hd: 'दिन, {date} तक बैंक का जवाब आना चाहिए।' },
   closedTitle: { en: 'The window has closed', hi: 'Samay seema khatam', hd: 'समय सीमा ख़त्म' },
   resolvedTitle: { en: 'Resolved', hi: 'Hal ho gaya', hd: 'हल हो गया' },
+  ombLine: {
+    en: 'Your Ombudsman complaint is ready. You have {days} days left. The last day is {last}.',
+    hi: 'Aapki Ombudsman shikayat taiyaar hai. Aapke paas {days} din baaki hain. Aakhri tareekh {last} hai.',
+    hd: 'आपकी ओम्बड्समैन शिकायत तैयार है। आपके पास {days} दिन बाक़ी हैं। आख़िरी तारीख़ {last} है।',
+  },
   ombSummary: {
     en: "Complained to the bank on {complaint}; its 30 days ended {deadline} with no reply.",
     hi: 'Bank ko complaint {complaint} ko ki, 30 din {deadline} ko poore hue, koi jawab nahi aaya.',
@@ -285,10 +290,20 @@ export const UI = {
     hi: 'Dhyan dijiye: niyam ke hisaab se late fee sahi lagi thi, isliye yeh fee maaf karne ki request hai, niyam wali complaint nahi.',
     hd: 'ध्यान दीजिए: नियम के हिसाब से लेट फ़ीस सही लगी थी, इसलिए यह फ़ीस माफ़ करने की रिक्वेस्ट है, नियम वाली कंप्लेंट नहीं।',
   },
+  detailsVoiceHint: {
+    en: 'Say it all at once, e.g. "My address is 14 Gandhi Nagar, Lucknow 226001, and I want the late fee refunded." Or type below.',
+    hi: 'Sab ek saath boliye, jaise "Mera pata 14 Gandhi Nagar, Lucknow 226001 hai, aur late fee wapas chahiye." Ya neeche type kariye.',
+    hd: 'सब एक साथ बोलिए, जैसे "मेरा पता 14 गांधी नगर, लखनऊ 226001 है, और लेट फ़ीस वापस चाहिए।" या नीचे टाइप करिए।',
+  },
   noReplyHint: {
     en: 'No reply from the bank? Say "No reply came", or tap below.',
     hi: 'Bank ka jawab nahi aaya? Boliye "Koi jawab nahi aaya", ya neeche dabaiye.',
     hd: 'बैंक का जवाब नहीं आया? बोलिए "कोई जवाब नहीं आया", या नीचे दबाइए।',
+  },
+  sendFirst: {
+    en: 'First send the letter to the bank and tap "I have sent it". Arzi counts the 30 days from that date.',
+    hi: 'Pehle letter bank ko bhejiye aur "Maine bhej diya" dabaiye. Arzi 30 din usi tareekh se ginegi.',
+    hd: 'पहले लेटर बैंक को भेजिए और "मैंने भेज दिया" दबाइए। अर्ज़ी 30 दिन उसी तारीख़ से गिनेगी।',
   },
   switched: { en: 'Okay, I will speak in English.', hi: 'Theek hai, ab main Hindi mein bolungi.', hd: 'ठीक है, अब मैं हिन्दी में बोलूँगी।' },
   bankFirstSay: { en: 'Before going to RBI, you must complain to the card company first.', hi: 'RBI se pehle, card company ko complaint karni hogi.', hd: 'RBI से पहले, कार्ड कंपनी को कंप्लेंट करनी होगी।' },
@@ -367,6 +382,18 @@ export const QUESTIONS = {
       hd: 'लिखित कंप्लेंट: ईमेल, बैंक ऐप या वेबसाइट, या ब्रांच में, जिसमें कंप्लेंट नंबर मिला हो। बिना नंबर की फ़ोन कॉल नहीं गिनती।',
     },
   },
+  // Same question for a bank-account complaint (no card involved).
+  complainedToBankAccount: {
+    type: 'bool',
+    en: 'Have you already complained to the bank?',
+    hi: 'Kya aapne bank ko complaint ki hai?',
+    hd: 'क्या आपने बैंक को कंप्लेंट की है?',
+    help: {
+      en: 'A written complaint: an email, the bank app or website, or at a branch, where you got a complaint number. A phone call without a number does not count.',
+      hi: 'Likhit complaint: email, bank app ya website, ya branch mein, jisme complaint number mila ho. Bina number ki phone call nahi ginti.',
+      hd: 'लिखित कंप्लेंट: ईमेल, बैंक ऐप या वेबसाइट, या ब्रांच में, जिसमें कंप्लेंट नंबर मिला हो। बिना नंबर की फ़ोन कॉल नहीं गिनती।',
+    },
+  },
   bankComplaintDate: {
     type: 'date',
     en: 'On what date did you complain?',
@@ -427,6 +454,17 @@ export const QUESTIONS = {
       hd: 'UPI ऐप में पेमेंट डिटेल्स में 12 अंक का नंबर (UTR या रेफ़रेंस)। इसे छोड़ भी सकते हैं।',
     },
   },
+  reliefSought: {
+    type: 'text',
+    en: 'What do you want the bank to do?',
+    hi: 'Aap bank se kya chahte hain?',
+    hd: 'आप बैंक से क्या चाहते हैं?',
+    help: {
+      en: 'Say what would fix it, for example "Return my 5,000 rupees" or "Remove the wrong charge".',
+      hi: 'Bataiye kis cheez se hal hoga, jaise "Mere 5,000 rupaye wapas kijiye" ya "Galat charge hataiye".',
+      hd: 'बताइए किस चीज़ से हल होगा, जैसे "मेरे 5,000 रुपये वापस कीजिए" या "ग़लत चार्ज हटाइए"।',
+    },
+  },
   name: {
     type: 'text',
     en: 'Your full name?',
@@ -453,11 +491,7 @@ export const SAY = {
   },
   todayComplain: UI.todayComplainHead,
   todayWait: UI.todayWaitHead,
-  omb: {
-    en: 'Your Ombudsman complaint is ready. You have {days} days left. The last day is {last}.',
-    hi: 'Aapki Ombudsman shikayat taiyaar hai. Aapke paas {days} din baaki hain. Aakhri tareekh {last} hai.',
-    hd: 'आपकी ओम्बड्समैन शिकायत तैयार है। आपके पास {days} दिन बाक़ी हैं। आख़िरी तारीख़ {last} है।',
-  },
+  omb: UI.ombLine,
   masked: {
     en: 'Never share an OTP, PIN or password. I have hidden it.',
     hi: 'OTP, PIN ya password kabhi kisi ko mat bataiye. Maine use chhupa diya hai.',
@@ -469,6 +503,7 @@ export const SAY = {
   speakingEnglish: UI.speakingEnglish,
   speakingHindi: UI.speakingHindi,
   switched: UI.switched,
+  sendFirst: UI.sendFirst,
 };
 
 // Microphone labels.

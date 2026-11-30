@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { StatusPill, SpeakButton } from '../components/bits.jsx';
+import { StatusPill, SpeakButton, Spoken, useSpokenNow } from '../components/bits.jsx';
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
 
 const ORDER = { red: 0, amber: 1, green: 2, grey: 3 };
 
-function RuleCard({ r, ctx }) {
+function RuleCard({ r, ctx, speaking }) {
   const { t, L, lang } = ctx;
   const [open, setOpen] = useState(false);
   return (
-    <div className={`card rule ${r.status}`}>
+    <div className={`card rule ${r.status} ${speaking ? 'speaking-block' : ''}`}>
       <div className="row">
         <StatusPill status={r.status} lang={lang} check={r.check} />
         <h3 className="spacer">{L(r.title)}</h3>
@@ -49,9 +49,10 @@ export function Checklist({ ctx }) {
       en.push(UI.bankFirstSay.en);
       hd.push(UI.bankFirstSay.hd);
     }
-    if (en.length) say({ en: en.join(' '), hd: hd.join(' ') });
+    if (en.length) say({ en: en.join(' '), hd: hd.join(' ') }, {}, { id: 'check' });
   };
 
+  const now = useSpokenNow();
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
@@ -68,7 +69,7 @@ export function Checklist({ ctx }) {
       <p className="muted small">{t('checkIntro')}</p>
       <div className="stack">
         {results.map((r) => (
-          <RuleCard key={r.id} r={r} ctx={ctx} />
+          <RuleCard key={r.id} r={r} ctx={ctx} speaking={now?.id === 'check' && (r.check === 'lateFee' || (ev.step === 'complain' && r.check === 'bankFirst'))} />
         ))}
       </div>
       {ev.superseded.length > 0 && (
@@ -135,6 +136,7 @@ export function Today({ ctx }) {
     else if (ev.step === 'wait') say('todayWait', { date: spokenDate(tl.deadline) });
   };
   useEffect(() => {
+    ctx.prefetchSay('letterIntro'); // next screen's line, ready before the user taps
     if (spoke.current) return;
     spoke.current = true;
     line();
@@ -163,7 +165,7 @@ export function Today({ ctx }) {
         </button>
       </div>
       <div className="card today stack">
-        <div style={{ fontSize: '1.15rem', fontWeight: 800 }}>{head}</div>
+        <Spoken id={ev.step === 'complain' ? 'todayComplain' : ev.step === 'wait' ? 'todayWait' : 'todayOther'} as="div" style={{ fontSize: '1.15rem', fontWeight: 800 }} text={head} />
         {sub && <div className="muted">{sub}</div>}
       </div>
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}

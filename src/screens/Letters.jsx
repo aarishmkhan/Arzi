@@ -3,8 +3,10 @@ import rulesBook from '../../shared/rules.json';
 import { bankComplaint, ombudsmanComplaint } from '../../shared/templates.js';
 import { addDays, fmtDate } from '../../shared/dates.js';
 import { evaluate, FIELD_LABELS } from '../../shared/engine.js';
-import { checkField } from '../../shared/numbers.js';
-import { SpeakButton, CopyShare, FieldMsg } from '../components/bits.jsx';
+import { checkField, typedMobile } from '../../shared/numbers.js';
+import { routeDetails } from '../../shared/route.js';
+import { maskSensitive } from '../../shared/mask.js';
+import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow } from '../components/bits.jsx';
 import Mic from '../components/Mic.jsx';
 import { Timeline } from './CheckToday.jsx';
 import { draftLetter } from '../lib/api.js';
@@ -18,13 +20,14 @@ import { tplLang } from '../config/languages.js';
  *  - edit it yourself (your edits are kept until you reset them);
  *  - say or type what should change, and the AI rewrites it (with a key).
  */
-function LetterView({ ctx, kind }) {
+function LetterView({ ctx, kind, micOn = true, hint = null }) {
   const { t, lang, c, ev, say, llmReady, sttReady, update, flash, onLangHint } = ctx;
   const [tab, setTab] = useState('en');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [change, setChange] = useState('');
+  const now = useSpokenNow();
   const build = kind === 'bank' ? bankComplaint : ombudsmanComplaint;
   const local = tplLang(lang); // 'hi' (Roman) or 'hd' (Devanagari)
   const tpl = useMemo(
@@ -65,7 +68,10 @@ function LetterView({ ctx, kind }) {
   }
 
   const saveEdit = () => {
-    update({ edits: { ...(c.edits || {}), [kind]: { ...edits, [tabKey]: draft } } });
+    // Edits are stored and shared, so they get the same masking as everything else.
+    const m = maskSensitive(draft);
+    if (m.found.length) ctx.noteMasked(m.found);
+    update({ edits: { ...(c.edits || {}), [kind]: { ...edits, [tabKey]: m.text } } });
     setEditing(false);
   };
   const resetEdit = () => {
@@ -75,8 +81,8 @@ function LetterView({ ctx, kind }) {
   };
 
   const readAloud = () => {
-    if (lang === 'en') say(letter.en);
-    else say(aiFresh && ai.hi_deva ? ai.hi_deva : tpl.spoken.body);
+    if (lang === 'en') say(letter.en, {}, { id: 'letter-' + kind });
+    else say(aiFresh && ai.hi_deva ? ai.hi_deva : tpl.spoken.body, {}, { id: 'letter-' + kind });
   };
 
   return (
@@ -100,7 +106,7 @@ function LetterView({ ctx, kind }) {
           </div>
         </div>
       ) : (
-        <div className="card letter">{shown}</div>
+        <div className={`card letter ${now?.id === 'letter-' + kind ? 'speaking-block' : ''}`}>{shown}</div>
       )}
       <div className="small muted">{edited ? t('editedNote') : aiFresh ? t('aiNote') : t('templateNote')}</div>
       {!editing && (
@@ -111,6 +117,7 @@ function LetterView({ ctx, kind }) {
       )}
       <div className="card stack" style={{ gap: 8 }}>
         <b className="small">{t('changeAsk')}</b>
+        {hint && <div className="small muted">{hint}</div>}
         {llmReady ? (
           <>
             <textarea style={{ minHeight: 60 }} value={change} placeholder={t('changePlaceholder')} onChange={(e) => setChange(e.target.value)} />
@@ -122,10 +129,13 @@ function LetterView({ ctx, kind }) {
                 {t('aiDraft')}
               </button>
             </div>
-            {sttReady && <Mic lang={lang} sttReady compact onLangHint={onLangHint} onText={(tx) => setChange((p) => (p ? p + ' ' : '') + tx)} />}
           </>
         ) : (
           <div className="small muted">{t('needKeyForChange')}</div>
+        )}
+        {/* The screen's one mic: spoken commands ("Koi jawab nahi aaya") are handled first; anything else is a change request. */}
+        {sttReady && micOn && (
+          <Mic lang={lang} sttReady compact onLangHint={onLangHint} onText={(tx) => (llmReady ? setChange((p) => (p ? p + ' ' : '') + tx) : flash(t('needKeyForChange')))} />
         )}
       </div>
     </div>
@@ -158,6 +168,7 @@ export function Letter({ ctx }) {
   return (
     <>
       <h2>{t('letterTitle')}</h2>
+      <Spoken id="letterIntro" as="p" className="spoken-line small" text={t('letterIntro')} />
       {!c.facts.complainedToBank && (
         <div className="card stack" style={{ gap: 6 }}>
           <h3>📮 {t('sendHowTitle')}</h3>
@@ -165,7 +176,7 @@ export function Letter({ ctx }) {
         </div>
       )}
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
-      <LetterView ctx={ctx} kind="bank" />
+      <LetterView ctx={ctx} kind="bank" hint={t('noReplyHint')} />
       <div className="card stack">
         <h3>{t('sentTitle')}</h3>
         {c.facts.complainedToBank ? (
@@ -187,10 +198,6 @@ export function Letter({ ctx }) {
           </>
         )}
       </div>
-      <div className="card stack" style={{ gap: 6 }}>
-        <div className="small muted">{t('noReplyHint')}</div>
-        {ctx.sttReady && <Mic lang={lang} sttReady compact onLangHint={ctx.onLangHint} onText={() => {}} />}
-      </div>
       <button className="btn big accent" onClick={simulate31}>{t('simulate')}</button>
       {ev.step === 'wait' && (
         <button className="btn ghost" onClick={() => go('today')}>
@@ -203,47 +210,82 @@ export function Letter({ ctx }) {
 
 const HELP = { reliefSought: UI.reliefHelp, address: UI.addressHelp };
 
-/** One Ombudsman detail: type or say it, Enter or Save, checked before it is kept. */
-function DetailField({ k, ctx }) {
+/**
+ * The Ombudsman details still needed, with ONE mic for all of them: say it all
+ * in one go ("mera pata … 226001, aur late fee wapas chahiye") and each part
+ * goes to its field (shared/route.js). Typing works per field. Every value is
+ * checked before it is kept.
+ */
+function DetailsCard({ keys, ctx }) {
   const { t, L, lang, c, updateFacts, sttReady, today, say, onLangHint } = ctx;
-  const [v, setV] = useState(c.facts[k] || '');
-  const [err, setErr] = useState(null);
-  const [saved, setSaved] = useState(false);
-  const save = () => {
-    const r = checkField(k, v, { today });
+  const shown = useRef(keys).current; // keep saved fields visible with a tick
+  const [vals, setVals] = useState(() => Object.fromEntries(shown.map((k) => [k, c.facts[k] || ''])));
+  const [errs, setErrs] = useState({});
+  const [heard, setHeard] = useState('');
+  const isSaved = (k) => !keys.includes(k);
+
+  const save = (k, value = vals[k]) => {
+    const r = checkField(k, value, { today });
     if (!r.ok) {
-      setErr(r.error);
-      say(r.error);
-      return;
+      setErrs((e) => ({ ...e, [k]: r.error }));
+      return r.error;
     }
+    setErrs((e) => ({ ...e, [k]: null }));
+    setVals((v) => ({ ...v, [k]: r.value }));
     updateFacts({ [k]: r.value });
-    setSaved(true);
+    return null;
   };
+
+  const onVoice = (tx) => {
+    setHeard(tx);
+    const open = keys.filter((k) => k !== 'bankComplaintDate');
+    const routed = routeDetails(tx, open);
+    if (!Object.keys(routed).length) return say(UI.notUnderstood, {}, { id: 'details-unclear' });
+    setVals((v) => ({ ...v, ...routed }));
+    const errsNow = Object.entries(routed).map(([k, val]) => [k, save(k, val)]).filter(([, e]) => e);
+    if (errsNow.length) say(errsNow[0][1], {}, { id: 'err-' + errsNow[0][0] });
+  };
+
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <label className="field">
-        <span>{L(FIELD_LABELS[k] || { en: k })}</span>
-        {HELP[k] && <span className="small muted">{L(HELP[k])}</span>}
-        <div className="row" style={{ flexWrap: 'nowrap' }}>
-          <input
-            type={k === 'bankComplaintDate' ? 'date' : 'text'}
-            max={k === 'bankComplaintDate' ? today : undefined}
-            value={v}
-            onChange={(e) => (setV(e.target.value), setErr(null), setSaved(false))}
-            onKeyDown={(e) => e.key === 'Enter' && save()}
-          />
-          <button type="button" className="btn sm" disabled={!String(v).trim()} onClick={save}>
-            {saved ? '✓' : t('save')}
-          </button>
+    <div className="card stack">
+      <b>{t('stillNeeded')}</b>
+      {sttReady && (
+        <div className="stack" style={{ gap: 4 }}>
+          <div className="small muted">{t('detailsVoiceHint')}</div>
+          <Mic lang={lang} sttReady compact roman onLangHint={onLangHint} onText={onVoice} />
+          {heard && <div className="small">🗣 {heard}</div>}
         </div>
-      </label>
-      <FieldMsg msg={err} lang={lang} />
-      {c.demo && DEMO_ANSWERS[k] && (
-        <button type="button" className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => (setV(DEMO_ANSWERS[k]), updateFacts({ [k]: DEMO_ANSWERS[k] }))}>
-          {t('useDemo')}: {DEMO_ANSWERS[k]}
-        </button>
       )}
-      {sttReady && k !== 'bankComplaintDate' && <Mic lang={lang} sttReady compact onLangHint={onLangHint} onText={(tx) => (setV((p) => (p ? p + ' ' : '') + tx), setSaved(false))} />}
+      {shown.map((k) => (
+        <div key={k} className="stack" style={{ gap: 6 }}>
+          <label className="field">
+            <span>
+              {L(FIELD_LABELS[k] || { en: k })} {isSaved(k) && <span className="tick">✓</span>}
+            </span>
+            {HELP[k] && <span className="small muted">{L(HELP[k])}</span>}
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <input
+                type={k === 'bankComplaintDate' ? 'date' : k === 'mobile' ? 'tel' : 'text'}
+                inputMode={k === 'mobile' ? 'numeric' : undefined}
+                maxLength={k === 'mobile' ? 10 : undefined}
+                max={k === 'bankComplaintDate' ? today : undefined}
+                value={vals[k] ?? ''}
+                onChange={(e) => (setVals((v) => ({ ...v, [k]: k === 'mobile' ? typedMobile(e.target.value) : e.target.value })), setErrs((x) => ({ ...x, [k]: null })))}
+                onKeyDown={(e) => e.key === 'Enter' && save(k)}
+              />
+              <button type="button" className="btn sm" disabled={!String(vals[k] ?? '').trim()} onClick={() => save(k)}>
+                {isSaved(k) && c.facts[k] === vals[k] ? '✓' : t('save')}
+              </button>
+            </div>
+          </label>
+          <FieldMsg msg={errs[k]} lang={lang} id={'err-' + k} />
+          {c.demo && DEMO_ANSWERS[k] && !isSaved(k) && (
+            <button type="button" className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => save(k, DEMO_ANSWERS[k])}>
+              {t('useDemo')}: {DEMO_ANSWERS[k]}
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -252,6 +294,7 @@ export function Ombudsman({ ctx }) {
   const { t, lang, ev, say, go, simulate31, date } = ctx;
   const tl = ev.timeline;
   const spoke = useRef(false);
+  const detailsOpen = useRef(false);
 
   useEffect(() => {
     if (spoke.current) return;
@@ -289,7 +332,7 @@ export function Ombudsman({ ctx }) {
         <Timeline ev={ev} ctx={ctx} />
         <div className="card stack" style={{ gap: 6 }}>
           <div className="small muted">{t('noReplyHint')}</div>
-          {ctx.sttReady && <Mic lang={lang} sttReady compact onLangHint={ctx.onLangHint} onText={() => {}} />}
+          {ctx.sttReady && <Mic lang={lang} sttReady compact onLangHint={ctx.onLangHint} onText={() => ctx.flash(t('noReplyHint'))} />}
         </div>
         <button className="btn big accent" onClick={simulate31}>{t('simulate')}</button>
       </>
@@ -305,6 +348,7 @@ export function Ombudsman({ ctx }) {
 
   // step === 'ombudsman'
   const need = ev.missingForOmbudsman;
+  if (need.length > 0) detailsOpen.current = true; // keep the card (with ticks) after the last field is saved
   return (
     <>
       <h2>{t('ombTitle')}</h2>
@@ -317,16 +361,10 @@ export function Ombudsman({ ctx }) {
           </div>
         </div>
       </div>
+      <Spoken id="omb" as="p" className="spoken-line" text={fillText(t('ombLine'), { days: tl.daysLeft, last: date(tl.lastDay, true) })} />
       <div className="small muted">{fillText(t('ombSummary'), { complaint: date(tl.complaintDate, true), deadline: date(tl.deadline, true) })}</div>
-      {need.length > 0 && (
-        <div className="card stack">
-          <b>{t('stillNeeded')}</b>
-          {need.map((k) => (
-            <DetailField key={k} k={k} ctx={ctx} />
-          ))}
-        </div>
-      )}
-      <LetterView ctx={ctx} kind="omb" />
+      {(need.length > 0 || detailsOpen.current) && <DetailsCard keys={need} ctx={ctx} />}
+      <LetterView ctx={ctx} kind="omb" micOn={need.length === 0} />
       <a className="btn big" href="https://cms.rbi.org.in" target="_blank" rel="noreferrer" style={{ textAlign: 'center', textDecoration: 'none' }}>
         {t('openCms')} ↗
       </a>

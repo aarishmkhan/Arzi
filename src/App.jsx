@@ -102,7 +102,7 @@ export default function App() {
     getHealth().then((h) => {
       setHealth(h);
       setCloudVoice(!!h?.tts?.keySet);
-      if (h?.tts?.keySet) for (const l of ['en', 'hd']) prefetch(spoken(SAY.greet, l), langInfo(l).ttsLang);
+      if (h?.tts?.keySet) for (const l of ['en', 'hd']) prefetch(spoken(SAY.greet, l), langInfo(l).ttsLang, { id: 'greet' });
     });
   }, []);
   useEffect(() => {
@@ -168,10 +168,12 @@ export default function App() {
    * a ready string. Both Hindi modes speak the Devanagari (hd) version.
    */
   const say = useCallback(
-    (what, vars = {}) => {
-      const obj = typeof what === 'string' && SAY[what] ? SAY[what] : what;
+    (what, vars = {}, { id } = {}) => {
+      const isKey = typeof what === 'string' && SAY[what];
+      const obj = isKey ? SAY[what] : what;
       const text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
-      speak(text, info.ttsLang).then((res) => {
+      // id links the spoken line to the <Spoken> text on screen, for highlighting.
+      speak(text, info.ttsLang, { id: id || (isKey ? what : null) }).then((res) => {
         if (res === 'novoice') flash(ui('noVoice', lang));
       });
     },
@@ -349,9 +351,8 @@ export default function App() {
       return true;
     }
     if (cmd === 'noReply' && c && ev && ['letter', 'today', 'omb'].includes(screen)) {
-      // Demo: jump past the bank's 30 days. Real case: the dates decide; say where things stand.
-      if (c.demo || ev.step === 'complain') simulate31();
-      else if (ev.step === 'wait') say('todayWait', { date: fmtDate(ev.timeline.deadline, lang === 'en' ? 'enLong' : 'deva') });
+      // Before the bank's 30 days are up: simulate them (demo and video). The "Simulated date" banner shows it.
+      if (ev.step === 'complain' || ev.step === 'wait') simulate31();
       else go('omb');
       return true;
     }
@@ -368,6 +369,12 @@ export default function App() {
     L: (o) => pick(o, lang),
     date: (iso, long) => fmtDate(iso, long ? info.dateLong : info.dateStyle),
     say,
+    /** Start generating a line's voice now (same args as say), so it plays without delay later. */
+    prefetchSay: (what, vars = {}, { id } = {}) => {
+      const isKey = typeof what === 'string' && SAY[what];
+      const obj = isKey ? SAY[what] : what;
+      prefetch(fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars), info.ttsLang, { id: id || (isKey ? what : null) });
+    },
     go,
     c,
     ev,
@@ -424,7 +431,7 @@ export default function App() {
                 {pick(UI.switchYes, langHint === 'en' ? 'en' : 'hi')}
               </button>
               <button className="btn sm ghost" onClick={() => setLangHint(null)}>
-                {ui('switchNo', lang)}
+                {pick(UI.switchNo, langHint === 'en' ? 'en' : 'hi')}
               </button>
             </div>
           </div>

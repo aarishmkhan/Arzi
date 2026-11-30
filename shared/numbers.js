@@ -62,14 +62,91 @@ export function spokenDigits(input) {
 export function numberWordsToDigits(input) {
   const raw = asciiDigits(input).trim();
   const parts = raw.split(/\s+/u);
-  const hasWord = parts.some((p) => p.toLowerCase().replace(/[.,]/g, '') in WORDS);
-  if (!hasWord) return raw;
-  const mapped = parts.map((p) => {
-    const k = p.toLowerCase().replace(/[.,]/g, '');
-    if (k in WORDS) return String(WORDS[k]);
-    return p;
+  const key = (p) => p.toLowerCase().replace(/[.,]/g, '');
+  const isNum = (p) => key(p) in WORDS || /^\d+[.,]?$/.test(p);
+  if (!parts.some((p) => key(p) in WORDS)) return raw;
+  // Only words inside a run of 2+ number words/digits are numbers ("two six one one", "nau 8 7").
+  // A lone "do" / "oh" / "sat" is an ordinary word ("please do refund").
+  const mapped = parts.map((p, i) => {
+    if (!(key(p) in WORDS)) return p;
+    const inRun = (i > 0 && isNum(parts[i - 1])) || (i < parts.length - 1 && isNum(parts[i + 1]));
+    return inRun ? String(WORDS[key(p)]) + (/[.,]$/.test(p) ? p.slice(-1) : '') : p;
   });
   return mapped.join(' ').replace(/(\d)\s+(?=\d)/g, '$1');
+}
+
+// Bigger spoken numbers, for amounts ("terah sau", "ek hazaar teen sau", "पाँच सौ",
+// "one thousand three hundred") and dates ("das November", "fifth of November").
+const TENS_AND_TEENS = {
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+  das: 10, gyarah: 11, gyaarah: 11, barah: 12, baarah: 12, terah: 13, chaudah: 14, chodah: 14, pandrah: 15, solah: 16, satrah: 17, atharah: 18, athara: 18, unnis: 19, unees: 19,
+  bees: 20, ikkis: 21, ikkees: 21, bais: 22, baees: 22, teis: 23, tees: 30, chaubis: 24, chaubees: 24, pachchis: 25, pachees: 25, chhabbis: 26, chhabbees: 26,
+  sattais: 27, sattaees: 27, atthais: 28, atthaees: 28, untis: 29, unatees: 29, ikattis: 31, iktees: 31, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50, sattar: 70, assi: 80, nabbe: 90,
+  'दस': 10, 'ग्यारह': 11, 'बारह': 12, 'तेरह': 13, 'चौदह': 14, 'पंद्रह': 15, 'पन्द्रह': 15, 'सोलह': 16, 'सत्रह': 17, 'अठारह': 18, 'उन्नीस': 19,
+  'बीस': 20, 'इक्कीस': 21, 'बाईस': 22, 'तेईस': 23, 'चौबीस': 24, 'पच्चीस': 25, 'छब्बीस': 26, 'सत्ताईस': 27, 'अट्ठाईस': 28, 'उनतीस': 29, 'तीस': 30, 'इकतीस': 31,
+  'चालीस': 40, 'पचास': 50, 'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90,
+};
+const SCALE = { hundred: 100, sau: 100, 'सौ': 100, thousand: 1000, hazaar: 1000, hazar: 1000, hajar: 1000, 'हज़ार': 1000, 'हजार': 1000, lakh: 100000, lac: 100000, 'लाख': 100000 };
+const ORDINAL = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
+  thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30,
+};
+const small = (w) => (w in WORDS ? WORDS[w] : w in TENS_AND_TEENS ? TENS_AND_TEENS[w] : null);
+
+/**
+ * A spoken amount as a number: "terah sau" → 1300, "ek hazaar teen sau" → 1300,
+ * "1 hazaar 300" → 1300, "पाँच सौ" → 500, "one thousand three hundred" → 1300.
+ * Digit-by-digit ("ek teen shunya shunya") is read as digits → 1300. Returns null if no number.
+ */
+export function spokenAmount(input) {
+  const toks = asciiDigits(input).toLowerCase().replace(/[₹,]/g, '').split(/[\s-]+/u).filter(Boolean);
+  const vals = toks.map((w) => (/^\d+$/.test(w) ? Number(w) : small(w))).filter((v) => v != null);
+  const scales = toks.filter((w) => w in SCALE);
+  if (!vals.length && !scales.length) return null;
+  if (!scales.length && vals.length > 1 && vals.every((v) => v < 10)) return Number(vals.join(''));
+  let total = 0;
+  let cur = 0;
+  for (const w of toks) {
+    if (/^\d+$/.test(w)) cur += Number(w);
+    else if (small(w) != null) cur += small(w);
+    else if (w in SCALE) {
+      if (SCALE[w] === 100) cur = (cur || 1) * 100;
+      else {
+        total += (cur || 1) * SCALE[w];
+        cur = 0;
+      }
+    }
+  }
+  return total + cur || null;
+}
+
+/** "das November" / "fifth of November" / "पंद्रह नवंबर" → "10 November" etc., so the date reader finds it. */
+export function dayWordsToDigits(input) {
+  const MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|जनवरी|फ़रवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर)/iu;
+  const parts = String(input || '').split(/(\s+)/u);
+  const words = parts.filter((p) => !/^\s+$/.test(p));
+  const out = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i].toLowerCase().replace(/[.,]/g, '');
+    let n = w in ORDINAL ? ORDINAL[w] : small(w);
+    // "twenty fifth" / "twenty five"
+    if (n != null && n >= 20 && n % 10 === 0 && i + 1 < words.length) {
+      const nx = words[i + 1].toLowerCase().replace(/[.,]/g, '');
+      const add = nx in ORDINAL ? ORDINAL[nx] : WORDS[nx];
+      if (add != null && add < 10) {
+        n += add;
+        i++;
+      }
+    }
+    let j = i + 1;
+    if (words[j] && /^(of|ko|tareekh|tarikh|तारीख़|तारीख)$/i.test(words[j]) && words[j + 1] && MONTH.test(words[j + 1])) j++;
+    if (n != null && n >= 1 && n <= 31 && words[j] && MONTH.test(words[j])) {
+      out.push(String(n));
+      i = j - 1; // drop a connector like "of" / "tareekh"; the month comes next
+    } else out.push(words[i]);
+  }
+  return out.join(' ');
 }
 
 const MSG = {
@@ -151,7 +228,9 @@ export function checkField(key, input, { today } = {}) {
     case 'billAmount':
     case 'paidAmount':
     case 'minDue': {
-      const n = Number(numberWordsToDigits(s).replace(/[₹,\s]|rs\.?|rupees?|rupaye|रुपये|रुपए/giu, ''));
+      const cleaned = s.replace(/rs\.?|rupees?|rupaye|rupaiye|रुपये|रुपए|inr/giu, ' ');
+      const plain = Number(cleaned.replace(/[₹,\s]/g, ''));
+      const n = plain > 0 ? plain : spokenAmount(cleaned);
       return n > 0 ? { ok: true, value: n } : { ok: false, error: MSG.amount() };
     }
     case 'dueDate':
@@ -163,6 +242,14 @@ export function checkField(key, input, { today } = {}) {
     default:
       return { ok: true, value: s };
   }
+}
+
+/** What the mobile box keeps while typing: digits only, at most 10 (+91 / 0 prefix dropped). */
+export function typedMobile(v) {
+  let d = asciiDigits(v).replace(/\D/g, '');
+  if (d.length > 10 && d.startsWith('91')) d = d.slice(2);
+  if (d.length > 10 && d.startsWith('0')) d = d.slice(1);
+  return d.slice(0, 10);
 }
 
 /** Keys whose answers are numbers, so mic text is turned into digits as soon as it arrives. */

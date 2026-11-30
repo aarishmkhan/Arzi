@@ -157,7 +157,7 @@ test('Spec step 8 and language switch: spoken commands are recognised', async ()
   const { matchCommand } = await import('../src/lib/voiceCommands.js');
   assert.equal(matchCommand('Koi jawab nahi aaya'), 'noReply');
   assert.equal(matchCommand('कोई जवाब नहीं आया'), 'noReply');
-  assert.equal(matchCommand('the bank did not reply, no reply came'), 'noReply');
+  assert.equal(matchCommand('no reply came'), 'noReply');
   assert.equal(matchCommand('please speak in English'), 'toEnglish');
   assert.equal(matchCommand('English mein boliye'), 'toEnglish');
   assert.equal(matchCommand('Hindi mein bolo'), 'toHindi');
@@ -178,4 +178,113 @@ test('Round 2: a credit-card late-fee story without an amount is still a late-fe
   assert.equal(missingForBank(f)[0], 'lateFee');
   assert.deepEqual(checkField('lateFee', '₹1,300'), { ok: true, value: 1300 });
   assert.equal(checkField('lateFee', 'pata nahi').ok, false);
+});
+
+test('Round 2: one spoken answer fills several fields by context', async () => {
+  const { routeDetails } = await import('../shared/route.js');
+  const { typedMobile } = await import('../shared/numbers.js');
+  assert.deepEqual(routeDetails('Mera pata 14 Gandhi Nagar Lucknow 226001 hai, aur late fee wapas chahiye', ['address', 'reliefSought']), {
+    address: '14 Gandhi Nagar Lucknow 226001',
+    reliefSought: 'late fee wapas chahiye',
+  });
+  assert.deepEqual(routeDetails('I want the late fee refunded. My address is 22 MG Road, Pune 411001', ['address', 'reliefSought']), {
+    address: '22 MG Road, Pune 411001',
+    reliefSought: 'I want the late fee refunded',
+  });
+  assert.deepEqual(routeDetails('मेरा पता 14 गांधी नगर लखनऊ 226001 है और फ़ीस वापस चाहिए', ['address', 'reliefSought']), {
+    address: '14 गांधी नगर लखनऊ 226001',
+    reliefSought: 'फ़ीस वापस चाहिए',
+  });
+  assert.deepEqual(routeDetails('mera naam Kunal Gautam, number 98765 43210', ['name', 'mobile']), { mobile: '9876543210', name: 'Kunal Gautam' });
+  assert.deepEqual(routeDetails('DB CC 2611', ['bankComplaintNumber']), { bankComplaintNumber: 'DB CC 2611' });
+  assert.equal(typedMobile('+91 98765 432101'), '9876543210');
+  assert.equal(typedMobile('98765432109999'), '9876543210');
+});
+
+test('Round 2: spoken yes / no work in Devanagari (no \\b on Hindi words)', async () => {
+  const { parseStory } = await import('../shared/parse.js');
+  // yesNo lives in a JSX file, so check the same patterns here.
+  const YES = /^\s*(haan|ha|haa|haanji|han|hān|yes|yeah|yep|sahi|theek|thik|bilkul|ji haan|ji|हाँ|हां|हा|सही|ठीक|बिल्कुल|जी)(?![\p{L}\p{M}])/iu;
+  const NO = /(?<![\p{L}\p{M}])(nahi|nahin|nai|no|nope|नहीं|नही|ना)(?![\p{L}\p{M}])/iu;
+  for (const y of ['हाँ', 'हां जी', 'सही है', 'haan', 'yes']) assert.ok(YES.test(y) && !NO.test(y), y);
+  for (const n of ['नहीं', 'nahi', 'no', 'ना']) assert.ok(NO.test(n), n);
+  assert.ok(!NO.test('नाम'), 'नाम is not ना');
+  const d = parseStory('मेरा बिल 5 नवंबर को ड्यू था, 7 नवंबर को पे किया, 1300 रुपये लेट फ़ीस और जीएसटी भी लगा', '2026-11-30', null);
+  assert.equal(d.facts.gst, 234);
+});
+
+test('Round 2: a bank-account complaint is not treated as a card complaint', async () => {
+  const { parseStory } = await import('../shared/parse.js');
+  const r = parseStory('5,000 rupees were debited from my account on 3 November for a failed transfer', '2026-11-30', null);
+  assert.equal(r.facts.product, 'other');
+  assert.ok(!missingForBank({ ...r.facts, complainedToBank: null }).includes('cardLast4'));
+  assert.equal(parseStory('Mera credit card bill 5 November ko due tha, UPI se pay kiya', '2026-11-30', null).facts.product, 'credit_card');
+});
+
+test('Red-team fixes: PIN code is an address, not a secret; real PINs still masked', async () => {
+  const { maskSensitive } = await import('../shared/mask.js');
+  assert.equal(maskSensitive('Lucknow, pin code 226001').text, 'Lucknow, pin code 226001');
+  assert.equal(maskSensitive('Lucknow pincode 226001').text, 'Lucknow pincode 226001');
+  assert.equal(maskSensitive('लखनऊ पिन कोड 226001').text, 'लखनऊ पिन कोड 226001');
+  assert.equal(maskSensitive('shopping of 5000').text, 'shopping of 5000');
+  assert.notEqual(maskSensitive('my PIN is 4321').text, 'my PIN is 4321');
+  assert.notEqual(maskSensitive('UPI PIN 123456').text, 'UPI PIN 123456');
+  assert.notEqual(maskSensitive('OTP 123456').text, 'OTP 123456');
+  assert.notEqual(maskSensitive('मेरा पिन 4321 है').text, 'मेरा पिन 4321 है');
+});
+
+test('Red-team fixes: a story mentioning a command word stays a story', async () => {
+  const { matchCommand } = await import('../src/lib/voiceCommands.js');
+  assert.equal(matchCommand('Customer care wale Hindi mein baat nahi karte, late fee 1300 laga'), null);
+  assert.equal(matchCommand('I asked them to reply in English but they never did anything'), null);
+  assert.equal(matchCommand('no response from bank, make the letter stronger'), null);
+  assert.equal(matchCommand('Koi jawab nahi aaya'), 'noReply');
+});
+
+test('Red-team fixes: parser keeps stated dates, reads "late fee 1300", treats UPI failures as account complaints', async () => {
+  const { parseStory } = await import('../shared/parse.js');
+  const a = parseStory('I paid on 3 Nov, due 5 Nov, still 700 late fee', '2026-11-30', null).facts;
+  assert.equal(a.paymentDate, '2026-11-03'); assert.equal(a.dueDate, '2026-11-05');
+  assert.equal(parseStory('late fee 1300 lagi, bill 5 November ko due tha', '2026-11-30', null).facts.lateFee, 1300);
+  assert.equal(parseStory('UPI se 2000 bheje, fail ho gaya, paise wapas nahi aaye', '2026-11-30', null).facts.product, 'other');
+  const g = { product: 'other', complainedToBank: false, issuer: 'SBI', name: 'X', mobile: '9876543210', reliefSought: '' };
+  assert.ok(missingForBank(g).includes('reliefSought'));
+  assert.deepEqual(missingForBank({ ...DEMO_FACTS }), ['complainedToBank', 'paymentRef']);
+});
+
+test('Red-team fixes: ordinary words are not turned into digits', async () => {
+  const { routeDetails } = await import('../shared/route.js');
+  const { numberWordsToDigits } = await import('../shared/numbers.js');
+  assert.equal(numberWordsToDigits('Oh, please do refund'), 'Oh, please do refund');
+  assert.equal(numberWordsToDigits('nau aath saat'), '987');
+  assert.deepEqual(routeDetails('Oh please do refund my money', ['reliefSought']), { reliefSought: 'Oh please do refund my money' });
+});
+
+test('Red-team fixes: AI drafts with an unconfirmed amount are rejected in every version', async () => {
+  const { amountsAreKnown } = await import('../server/routes.js');
+  const f = { lateFee: 1300, gst: 234, billAmount: 18400, paidAmount: 18400, minDue: 920 };
+  assert.equal(amountsAreKnown('Please refund 1300 rupees', f), true);
+  assert.equal(amountsAreKnown('Please refund 5000 rupees', f), false);
+  assert.equal(amountsAreKnown('कुल 9999 रुपये वापस करें', f), false);
+});
+
+test('Should-fix: spoken amounts above 9, spoken dates, complaint dates', async () => {
+  const { spokenAmount, dayWordsToDigits, checkField: cf } = await import('../shared/numbers.js');
+  const { parseStory } = await import('../shared/parse.js');
+  assert.equal(spokenAmount('terah sau'), 1300);
+  assert.equal(spokenAmount('ek hazaar teen sau'), 1300);
+  assert.equal(spokenAmount('पाँच सौ'), 500);
+  assert.equal(spokenAmount('one thousand three hundred'), 1300);
+  assert.equal(spokenAmount('ek teen shunya shunya'), 1300);
+  assert.equal(spokenAmount('do sau pachas'), 250);
+  assert.deepEqual(cf('lateFee', 'terah sau rupaye'), { ok: true, value: 1300 });
+  assert.equal(dayWordsToDigits('das November ko'), '10 November ko');
+  assert.equal(dayWordsToDigits('fifth of November'), '5 November');
+  assert.equal(dayWordsToDigits('twenty fifth December'), '25 December');
+  assert.equal(dayWordsToDigits('पंद्रह नवंबर'), '15 नवंबर');
+  assert.equal(dayWordsToDigits('please do refund'), 'please do refund');
+  const p = parseStory('Bill 5 November ko due tha, 9 November ko pay kiya, complaint ki thi 12 November ko, late fee 1300', '2026-11-30', null).facts;
+  assert.equal(p.dueDate, '2026-11-05'); assert.equal(p.paymentDate, '2026-11-09');
+  assert.equal(p.bankComplaintDate, '2026-11-12'); assert.equal(p.complainedToBank, true);
+  assert.equal(parseStory('bill das November ko due tha', '2026-11-30', null).facts.dueDate, '2026-11-10');
 });
