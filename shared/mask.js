@@ -2,11 +2,13 @@
 // browser (typed text and edits). Arzi never stores an OTP, PIN, CVV,
 // password or full card number.
 
+// "pin" / "पिन" never counts when it is a postal "PIN code" (an address, not a secret).
 const KEYWORDS = [
-  'otp', 'o\\.t\\.p', 'one time password', 'pin', 'm-?pin', 'upi pin', 'atm pin', 'cvv', 'cvc', 'password', 'passcode',
-  'ओटीपी', 'पिन', 'पासवर्ड', 'सीवीवी',
+  'otp', 'o\\.t\\.p', 'one time password', 'upi pin', 'atm pin', 'm-?pin', 'pin(?!\\s*-?\\s*code)', 'cvv', 'cvc', 'password', 'passcode',
+  'ओटीपी', 'पिन(?!\\s*कोड)', 'पासवर्ड', 'सीवीवी',
 ];
-const KW = `(?:${KEYWORDS.join('|')})`;
+// Whole words only: "shopping" must not match "pin".
+const KW = `(?<![\\p{L}\\p{M}])(?:${KEYWORDS.join('|')})(?![\\p{L}\\p{M}])`;
 
 // keyword … up to ~25 non-digit chars … 3–8 digits (allowing spaces between digits)
 const KEYWORD_THEN_DIGITS = new RegExp(`(${KW})([^\\d\\n]{0,25}?)((?:\\d[\\s-]?){3,8})(?!\\d)`, 'giu');

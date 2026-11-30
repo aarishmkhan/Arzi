@@ -2,7 +2,7 @@
 
 **Date:** 30 November 2026
 **Build tested:** commit `215777e`, run with `docker compose up --build` on macOS (Apple Silicon), Chrome, with an OpenAI key in `.env` (speech-to-text, LLM and OpenAI TTS all on)
-**Tested by:** Aarish (tester), with code review notes from Claude
+**Tested by:** Kunaal (tester), with code review notes from Claude
 
 ## How to read this file
 

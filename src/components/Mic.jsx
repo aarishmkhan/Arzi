@@ -27,7 +27,7 @@ const tt = (k, lang) => pick(MIC[k], lang);
  * onLangHint(code)          the user seems to be speaking another language than the mode
  * If onUnclear is not given, the mic shows the "say it again or type" message itself.
  */
-export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, compact = false }) {
+export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, compact = false, roman = false }) {
   const [state, setState] = useState('idle'); // idle | starting | rec | busy
   const [mode, setMode] = useState('hold'); // hold | tap
   const [level, setLevel] = useState(0);
@@ -85,15 +85,25 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
       an.fftSize = 1024;
       src.connect(an);
       const buf = new Float32Array(an.fftSize);
+      // "Quiet" is relative to the room: a fan or traffic must not count as talking.
+      // floor = a low level (20th percentile) over the last ~4 s, i.e. the pauses between words,
+      // so one long unbroken sentence doesn't raise it and cut the speaker off;
+      // talking = clearly above the floor; silence = back near the floor (or far below the loudest speech).
+      const recent = [];
       s.poll = setInterval(() => {
         an.getFloatTimeDomainData(buf);
         let sum = 0;
         for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
         const rms = Math.sqrt(sum / buf.length);
+        recent.push(rms);
+        if (recent.length > 40) recent.shift();
+        const floor = [...recent].sort((a, b) => a - b)[Math.floor(recent.length * 0.2)];
         s.maxLevel = Math.max(s.maxLevel, rms);
         setLevel(Math.min(1, rms * 8));
         const now = Date.now();
-        if (rms > SPEECH_LEVEL) {
+        const talkLevel = Math.max(SPEECH_LEVEL, floor * 2.2);
+        const quietLevel = Math.max(SPEECH_LEVEL * 0.75, floor * 1.6, s.maxLevel * 0.2);
+        if (rms > talkLevel && rms > quietLevel) {
           s.heard = true;
           s.lastSpeech = now;
         }
@@ -130,7 +140,8 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
       return;
     }
     setState('busy');
-    const res = await transcribe(blob, langInfo(lang).sttHint, lang === 'hd' ? 'deva' : 'roman');
+    // roman: values for the English letter / RBI form (name, address) come back in Roman letters.
+    const res = await transcribe(blob, langInfo(lang).sttHint, lang === 'hd' && !roman ? 'deva' : 'roman');
     setState('idle');
     if (res.keyNotSet) return setErr(ui('keyNotSet', lang));
     if (res.error) return setErr(res.message || res.error);

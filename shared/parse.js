@@ -4,6 +4,7 @@
 // the server's extractor is used instead, and this remains the fallback.
 
 import { addDays, isISODate } from './dates.js';
+import { dayWordsToDigits } from './numbers.js';
 import { last4 } from './mask.js';
 
 const MONTHS = [
@@ -40,6 +41,8 @@ function inferYear(m, d, today) {
 }
 
 const DUE_WORDS = /(due|dues|last date|aakhri|akhri|deadline|statement|ड्यू|आख़िरी|अंतिम)/i;
+// "complaint ki thi 10 Nov ko": a date next to these is the bank complaint date, not the due date.
+const COMPLAINT_WORDS = /(complaint|complain|shikayat|shikaayat|शिकायत|कंप्लेंट)/i;
 const PAY_WORDS = /(paid|pay|payment|bhara|bhar diya|bhari|kiya|kar diya|chukaya|jama|transfer|bheja|पेमेंट|भुगतान|भरा|जमा|चुकाया)/i;
 
 function nearest(text, idx, len, re) {
@@ -89,6 +92,13 @@ function findAmounts(text) {
     const raw = m[1] || m[2];
     out.push({ value: Number(raw.replace(/,/g, '')), index: m.index, len: m[0].length });
   }
+  // A bare number right after a fee word: "late fee 1300 lagi", "लेट फ़ीस 1300".
+  const feeAfter = new RegExp(`(?:late ?fee|late ?charge|penalty|jurmana|लेट ?फ़ीस|लेट ?फीस|जुर्माना)\\s*(?:of|ki|ka|की|का|:|-)?\\s*(?:rs\\.?|₹|inr)?\\s*${NUM}`, 'giu');
+  for (const m of text.matchAll(feeAfter)) {
+    const at = m.index + m[0].length - m[1].length;
+    if (out.some((o) => at < o.index + o.len && o.index < at + m[1].length)) continue;
+    out.push({ value: Number(m[1].replace(/,/g, '')), index: at, len: m[1].length });
+  }
   // A bare number right before a fee word, with no ₹ / "rupaye": "1,300 late fee", "500 ka charge".
   const feeRe = new RegExp(`${NUM}\\s*(?:ki |ka |की |का )?(?=late ?fee|late ?charge|fees?\\b|penalty|charge|jurmana|फ़ीस|फीस|लेट फ़ीस|जुर्माना|चार्ज)`, 'giu');
   for (const m of text.matchAll(feeRe)) {
@@ -99,7 +109,7 @@ function findAmounts(text) {
 }
 
 const AMOUNT_KINDS = [
-  ['gst', /\b(gst|tax|टैक्स|जीएसटी)\b/i],
+  ['gst', /(?<![\p{L}\p{M}])(gst|tax|टैक्स|जीएसटी)(?![\p{L}\p{M}])/iu],
   ['lateFee', /(late fee|late charge|fee|fees|penalty|charge|jurmana|फ़ीस|फीस|जुर्माना|चार्ज)/i],
   ['minDue', /(minimum|min due|mad|न्यूनतम|मिनिमम)/i],
   ['billAmount', /(bill|statement|outstanding|total due|बिल)/i],
@@ -133,24 +143,34 @@ export function editDistance(a, b) {
  * @returns {{ facts: object, bankCandidates: string[], notes: string[] }}
  */
 export function parseStory(text, today, banksDoc) {
-  const t = String(text || '');
+  const t = dayWordsToDigits(String(text || '')); // "das November" → "10 November"
   const facts = {};
   const notes = [];
 
   if (/(credit ?card|क्रेडिट ?कार्ड|card (ka |ki )?bill|कार्ड|\bcard\b)/i.test(t) && !/debit ?card|डेबिट/i.test(t)) facts.product = 'credit_card';
+  // A bank-account problem (no card mentioned): don't ask card questions.
+  else if (/(account|a\/c|khata|khate|खाता|खाते|savings|bachat|debit(ed)?|deduct|kat (gaye|gaya|liye)|कट (गए|गया)|\batm\b|loan|लोन|transfer|neft|imps|cheque|passbook|fd\b|\bupi\b|refund|paise|paisa|पैसे|रिफ़ंड|transaction|ट्रांज़ैक्शन)/i.test(t)) facts.product = 'other';
   // What the complaint is about, from its words (an amount may be missing or misheard).
   if (/(late ?fee|late ?charge|late payment (fee|charge)|penalty|jurmana|lait fee|लेट ?फ़ीस|लेट ?फीस|जुर्माना|पेनल्टी)/i.test(t)) facts.complaintKind = 'late_fee';
 
   // Dates → due / payment by nearest keyword; fallback earlier=due, later=payment
   const dates = findDates(t, today);
   const unassigned = [];
+  let guessed = false; // true if a date was placed by order, not by a nearby "due"/"paid" word
   for (const d of dates) {
     const dDue = nearest(t, d.index, d.len, DUE_WORDS);
     const dPay = nearest(t, d.index, d.len, PAY_WORDS);
+    const dCmp = nearest(t, d.index, d.len, COMPLAINT_WORDS);
+    if (dCmp < dDue && dCmp <= dPay && !facts.bankComplaintDate) {
+      facts.bankComplaintDate = d.iso;
+      facts.complainedToBank = true;
+      continue;
+    }
     if (dDue < dPay && !facts.dueDate) facts.dueDate = d.iso;
     else if (dPay < dDue && !facts.paymentDate) facts.paymentDate = d.iso;
     else unassigned.push(d.iso);
   }
+  if (unassigned.length) guessed = true;
   for (const iso of unassigned.sort()) {
     if (!facts.dueDate) facts.dueDate = iso;
     else if (!facts.paymentDate) facts.paymentDate = iso;
@@ -173,7 +193,8 @@ export function parseStory(text, today, banksDoc) {
   }
 
   // A late-fee story where the "payment" is before the "due date" has them swapped.
-  if (facts.lateFee && facts.dueDate && facts.paymentDate && facts.paymentDate < facts.dueDate) {
+  // Only when the dates were placed by guesswork: "paid 3 Nov, due 5 Nov" said plainly is the strongest case, keep it.
+  if (guessed && facts.lateFee && facts.dueDate && facts.paymentDate && facts.paymentDate < facts.dueDate) {
     [facts.dueDate, facts.paymentDate] = [facts.paymentDate, facts.dueDate];
   }
 
@@ -181,7 +202,7 @@ export function parseStory(text, today, banksDoc) {
     facts.paidInFull = true;
     if (facts.billAmount != null && facts.paidAmount == null) facts.paidAmount = facts.billAmount;
   }
-  if (facts.lateFee && facts.gst == null && /\b(gst|जीएसटी)\b/i.test(t)) {
+  if (facts.lateFee && facts.gst == null && /(?<![\p{L}\p{M}])(gst|जीएसटी)(?![\p{L}\p{M}])/iu.test(t)) {
     facts.gst = Math.round(facts.lateFee * 0.18);
     notes.push('gst_estimated');
   }
@@ -201,6 +222,8 @@ export function parseStory(text, today, banksDoc) {
 
   if (/((complaint|shikayat|शिकायत)\s*(abhi\s*)?(nahi|nahin|not|नहीं))|(not (yet )?complain)|(didn'?t complain)|(no complaint)|(complaint nahi ki)/i.test(t)) facts.complainedToBank = false;
   else if (/((complaint|shikayat|शिकायत)\s*(ki|kiya|kar di|kari|raise|filed|register|lodge|की|किया|कर दी))|(complained)/i.test(t)) facts.complainedToBank = true;
+
+  if (facts.complainedToBank === false) delete facts.bankComplaintDate;
 
   if (/(court|case chal|अदालत|कोर्ट)/i.test(t)) facts.inCourt = true;
   if (/(police|पुलिस).{0,30}(order|aadesh|आदेश)|(court|कोर्ट).{0,20}(order|aadesh|आदेश)/i.test(t)) facts.courtOrPoliceOrder = true;

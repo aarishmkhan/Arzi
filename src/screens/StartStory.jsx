@@ -3,6 +3,7 @@ import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
 import { voiceSummary, voicesReady } from '../lib/tts.js';
 import { fillText } from '../config/strings.js';
+import { Spoken } from '../components/bits.jsx';
 import { getCase, getCurrentId } from '../lib/storage.js';
 
 function SoundCheck({ t, say }) {
@@ -36,7 +37,7 @@ export function Start({ ctx }) {
     <>
       <div className="stack" style={{ marginTop: 6 }}>
         <div className="muted small">{t('tagline')}</div>
-        <h1 className="hero">{t('greet')}</h1>
+        <Spoken id="greet" as="h1" className="hero" text={t('greet')} />
       </div>
       {last && (
         <div className="card stack" style={{ gap: 6 }}>
@@ -100,7 +101,7 @@ export function Story({ ctx }) {
 
   return (
     <>
-      <h2>{t('greet')}</h2>
+      <Spoken id="greet" as="h2" text={t('greet')} />
       <Mic
         lang={lang}
         sttReady={sttReady}
@@ -117,7 +118,7 @@ export function Story({ ctx }) {
           typed.current?.focus();
         }}
       />
-      {unclear && <div className="banner warn small">{t('notUnderstood')}</div>}
+      {unclear && <Spoken id="notUnderstood" as="div" className="banner warn small" text={t('notUnderstood')} />}
       <label className="field">
         {t('typeInstead')}
         <textarea ref={typed} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('storyPlaceholder')} />

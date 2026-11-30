@@ -138,7 +138,11 @@ export function amountsAreKnown(draft, facts) {
       .filter((v) => v != null && v !== '' && !Number.isNaN(Number(v)))
       .map((v) => Number(v)),
   );
-  const found = [...String(draft).matchAll(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)/gi)].map((m) => Number(m[1].replace(/,/g, '')));
+  const s = String(draft);
+  const found = [
+    ...[...s.matchAll(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)/giu)].map((m) => m[1]),
+    ...[...s.matchAll(/([\d,]+(?:\.\d+)?)\s*(?:rupees?|rupaye|rupaiye|रुपये|रुपए)/giu)].map((m) => m[1]),
+  ].map((v) => Number(v.replace(/,/g, '')));
   return found.every((n) => allowed.has(n));
 }
 
@@ -165,10 +169,12 @@ apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb
     );
     const en = STR(r?.en, 8000);
     if (!en) throw new ProviderError('The AI draft was empty.', 502);
-    if (!amountsAreKnown(en, facts)) {
+    const hi = STR(r?.hi, 8000);
+    const hiDeva = STR(r?.hi_deva, 3000);
+    if (![en, hi, hiDeva].every((d) => !d || amountsAreKnown(d, facts))) {
       return res.status(422).json({ error: 'unverified_amounts', message: 'The AI draft had an amount you did not confirm, so Arzi kept the template letter.' });
     }
-    res.json({ en, hi: STR(r?.hi, 8000), hi_deva: STR(r?.hi_deva, 3000) });
+    res.json({ en, hi, hi_deva: hiDeva });
   } catch (e) {
     fail(res, e);
   }

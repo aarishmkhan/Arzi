@@ -106,6 +106,8 @@ export function missingForBank(f) {
   if (blank(f.issuer)) need.push('issuer');
   if (f.product === 'credit_card' && blank(f.cardLast4)) need.push('cardLast4');
   if (blank(f.paymentRef) && !blank(f.paymentDate)) need.push('paymentRef');
+  // A late-fee case gets a default request ("reverse the fee"); other complaints must say what they want.
+  if (complaintTypeOf(f).id === 'general' && blank(f.reliefSought)) need.push('reliefSought');
   if (blank(f.name)) need.push('name');
   if (blank(f.mobile)) need.push('mobile');
   return need;
