@@ -56,9 +56,12 @@ export function pickVoice(bcp47) {
   if (!voices.length) loadVoices();
   const base = bcp47.split('-')[0];
   const norm = (v) => (v.lang || '').replace('_', '-');
+  // Prefer voices built into the device (e.g. Lekha on Mac): Chrome's online
+  // "Google" voices stream over the network and are the ones that get stuck.
   return (
-    voices.find((v) => norm(v) === bcp47 && /google/i.test(v.name)) ||
+    voices.find((v) => norm(v) === bcp47 && v.localService) ||
     voices.find((v) => norm(v) === bcp47) ||
+    voices.find((v) => norm(v).startsWith(base + '-') && v.localService) ||
     voices.find((v) => norm(v).startsWith(base + '-')) ||
     voices.find((v) => norm(v).startsWith(base)) ||
     null
