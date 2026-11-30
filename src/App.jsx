@@ -188,12 +188,18 @@ export default function App() {
     let facts = null;
     let candidates = [];
     let by = 'parser';
+    let shownStory = text;
     if (llmReady) {
       const r = await extractFacts({ text, lang, today, facts: c.facts });
       if (r && r.facts && !r.error && !r.keyNotSet) {
-        facts = r.facts;
+        facts = Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v != null && v !== ''));
         by = 'ai';
         candidates = r.bankCandidates || [];
+        if (r.storyRoman && /[\u0900-\u097F]/.test(text)) shownStory = r.storyRoman;
+        if (r.relativeDates?.length)
+          flash(lang === 'hi' ? `"${r.relativeDates[0]}": kripya exact tareekh bataiye.` : `"${r.relativeDates[0]}": please give the exact date.`);
+      } else if (r?.error) {
+        flash(r.message || r.error);
       }
     }
     const parsed = parseStory(text, today, banksDoc);
@@ -206,7 +212,7 @@ export default function App() {
     const { facts: clean } = sanitizeFacts(facts);
     setC((prev) => ({
       ...prev,
-      story: text,
+      story: shownStory,
       facts: { ...prev.facts, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v != null && v !== '')), storySummary: prev.facts.storySummary || text },
       bankCandidates: candidates,
       extractedBy: by,
@@ -222,6 +228,13 @@ export default function App() {
     }
     const missing = ev.missingForBank.filter((k) => !(c.skipped || []).includes(k));
     go(missing.length ? 'missing' : 'check');
+  }
+
+  function noteMasked(found) {
+    if (found?.length) {
+      setMaskWarn(true);
+      say('masked');
+    }
   }
 
   function markSent({ number, date }) {
@@ -267,6 +280,7 @@ export default function App() {
     processStory,
     confirmed,
     markSent,
+    noteMasked,
     simulate31,
     banksDoc,
   };

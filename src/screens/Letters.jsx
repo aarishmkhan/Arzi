@@ -31,7 +31,7 @@ function LetterView({ ctx, kind }) {
     setBusy(true);
     const r = await draftLetter({ kind, lang, facts: c.facts, evaluation: summarize(ev), template: { en: tpl.en.body, hi: tpl.hi.body } });
     setBusy(false);
-    if (r?.en) update({ ai: { ...(c.ai || {}), [kind]: { en: r.en, hi: r.hi, factsKey: JSON.stringify(c.facts), today: ev.today } } });
+    if (r?.en) update({ ai: { ...(c.ai || {}), [kind]: { en: r.en, hi: r.hi, hi_deva: r.hi_deva, factsKey: JSON.stringify(c.facts), today: ev.today } } });
     else flash(r?.message || r?.error || 'AI draft failed; the template letter is shown.');
   }
 

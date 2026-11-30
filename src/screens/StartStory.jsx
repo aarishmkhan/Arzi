@@ -34,7 +34,7 @@ export function Start({ ctx }) {
 }
 
 export function Story({ ctx }) {
-  const { t, lang, sttReady, processStory, say, c } = ctx;
+  const { t, lang, sttReady, processStory, say, c, noteMasked } = ctx;
   const [text, setText] = useState(c?.story || '');
   const [busy, setBusy] = useState(false);
   const [unclear, setUnclear] = useState(false);
@@ -67,8 +67,9 @@ export function Story({ ctx }) {
       <Mic
         lang={lang}
         sttReady={sttReady}
-        onText={(tx) => {
+        onText={(tx, r) => {
           setUnclear(false);
+          noteMasked(r?.masked);
           setText((prev) => (prev ? prev + ' ' : '') + tx);
         }}
         onUnclear={() => {

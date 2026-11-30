@@ -1,13 +1,165 @@
-// AI proxy routes. Filled in at Stage 3; for now each answers "key not set"
-// when no key is configured.
+// /api routes: speech-to-text, fact extraction, letter drafting.
+// Without a key each answers 503 { error: "key_not_set" } and the app falls
+// back to the demo, typing, the plain-code parser and template letters.
+
 import express from 'express';
+import fs from 'node:fs';
 import { hasSttKey, hasLlmKey } from './config.js';
+import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError } from './ai.js';
+import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
+import { maskSensitive, last4 } from '../shared/mask.js';
+import { matchBank } from '../shared/parse.js';
+import { isISODate } from '../shared/dates.js';
+
+const banksDoc = JSON.parse(fs.readFileSync(new URL('../shared/banks.json', import.meta.url)));
 
 export const apiRouter = express.Router();
+
+// --- small per-IP rate limit, so a public link can't burn the key ---
+const hits = new Map();
+function limit(max, windowMs) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip + req.path;
+    const list = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (list.length >= max) return res.status(429).json({ error: 'rate_limited', message: 'Too many requests. Please wait a minute.' });
+    list.push(now);
+    hits.set(key, list);
+    next();
+  };
+}
 
 const keyNotSet = (res, which) =>
   res.status(503).json({ error: 'key_not_set', which, message: `${which} key not set. Use the demo or type instead.` });
 
-apiRouter.post('/transcribe', (_req, res) => (hasSttKey() ? res.status(501).json({ error: 'not_ready' }) : keyNotSet(res, 'speech-to-text')));
-apiRouter.post('/extract', (_req, res) => (hasLlmKey() ? res.status(501).json({ error: 'not_ready' }) : keyNotSet(res, 'LLM')));
-apiRouter.post('/draft', (_req, res) => (hasLlmKey() ? res.status(501).json({ error: 'not_ready' }) : keyNotSet(res, 'LLM')));
+const fail = (res, e) => {
+  const status = e instanceof ProviderError ? (e.status >= 400 && e.status < 600 ? e.status : 502) : 500;
+  console.error('[api]', e.message);
+  res.status(status === 503 ? 502 : status).json({ error: 'provider_error', message: e.message });
+};
+
+async function toRoman(text) {
+  if (!hasLlmKey() || !hasDevanagari(text)) return null;
+  try {
+    const r = await chatJSON(TRANSLIT_SYSTEM, text, { maxTokens: 600 });
+    return typeof r.roman === 'string' && r.roman.trim() ? r.roman.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+// POST /api/transcribe?lang=hi   body: raw audio
+apiRouter.post(
+  '/transcribe',
+  limit(40, 10 * 60 * 1000),
+  express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '15mb' }),
+  async (req, res) => {
+    if (!hasSttKey()) return keyNotSet(res, 'Speech-to-text');
+    if (!req.body?.length || req.body.length < 1500) return res.json({ text: '', unclear: true });
+    try {
+      const lang = /^[a-z]{2}$/.test(req.query.lang) ? req.query.lang : undefined;
+      const raw = await transcribeAudio(req.body, req.headers['content-type'], lang);
+      if (looksUnreliable(raw)) return res.json({ text: '', unclear: true });
+      const masked = maskSensitive(raw);
+      const roman = lang === 'hi' ? await toRoman(masked.text) : null;
+      res.json({ text: roman || masked.text, original: masked.text, masked: masked.found });
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+
+const NUM = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
+const STR = (v, n = 200) => (typeof v === 'string' && v.trim() ? maskSensitive(v.trim().slice(0, n)).text : null);
+const BOOL = (v) => (typeof v === 'boolean' ? v : null);
+const DATE = (v) => (isISODate(v) ? v : null);
+
+/** Validate and clean whatever the LLM returned into Arzi's fact shape. */
+export function cleanFacts(r) {
+  const f = {
+    product: r.product === 'credit_card' || r.product === 'other' ? r.product : null,
+    issuer: STR(r.issuer, 80),
+    cardLast4: r.cardLast4 ? last4(r.cardLast4) || null : null,
+    billAmount: NUM(r.billAmount),
+    minDue: NUM(r.minDue),
+    paidAmount: NUM(r.paidAmount),
+    paidInFull: BOOL(r.paidInFull),
+    dueDate: DATE(r.dueDate),
+    paymentDate: DATE(r.paymentDate),
+    paymentMode: STR(r.paymentMode, 30),
+    paymentRef: STR(r.paymentRef, 30),
+    lateFee: NUM(r.lateFee),
+    gst: NUM(r.gst),
+    complainedToBank: BOOL(r.complainedToBank),
+    bankComplaintDate: DATE(r.bankComplaintDate),
+    bankComplaintNumber: STR(r.bankComplaintNumber, 40),
+    bankReply: ['none', 'unsatisfactory', 'resolved'].includes(r.bankReply) ? r.bankReply : null,
+    bankReplyDate: DATE(r.bankReplyDate),
+    reliefSought: STR(r.reliefSought, 300),
+    inCourt: BOOL(r.inCourt),
+    courtOrPoliceOrder: BOOL(r.courtOrPoliceOrder),
+    storySummary: STR(r.storySummary, 600),
+  };
+  if (f.cardLast4 && f.cardLast4.length !== 4) f.cardLast4 = null;
+  return f;
+}
+
+// POST /api/extract  { text, lang, today, facts?, mode? }
+apiRouter.post('/extract', limit(40, 10 * 60 * 1000), express.json({ limit: '64kb' }), async (req, res) => {
+  if (!hasLlmKey()) return keyNotSet(res, 'LLM');
+  const { text, today, facts, mode } = req.body || {};
+  if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'no_text' });
+  const masked = maskSensitive(text.slice(0, 4000));
+  try {
+    const user = { today: isISODate(today) ? today : new Date().toISOString().slice(0, 10), mode: mode === 'correction' ? 'correction' : 'story', text: masked.text };
+    if (mode === 'correction' && facts) user.currentFacts = facts;
+    const r = await chatJSON(EXTRACT_SYSTEM, user);
+    const clean = cleanFacts(r || {});
+    // Bank names: match against all banks; sound-alikes (HDFC/IDFC) go back to the user.
+    const bank = matchBank(`${clean.issuer || ''} ${masked.text}`, banksDoc);
+    if (bank.issuer) clean.issuer = bank.issuer;
+    res.json({
+      facts: clean,
+      bankCandidates: bank.candidates,
+      storyRoman: STR(r?.storyRoman, 2000),
+      relativeDates: Array.isArray(r?.relativeDates) ? r.relativeDates.slice(0, 5).map(String) : [],
+      masked: masked.found,
+    });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+/** Every rupee amount in a draft must be one the user confirmed (or their sum). */
+export function amountsAreKnown(draft, facts) {
+  const allowed = new Set(
+    [facts.lateFee, facts.gst, (Number(facts.lateFee) || 0) + (Number(facts.gst) || 0), facts.billAmount, facts.paidAmount, facts.minDue]
+      .filter((v) => v != null && v !== '' && !Number.isNaN(Number(v)))
+      .map((v) => Number(v)),
+  );
+  const found = [...String(draft).matchAll(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)/gi)].map((m) => Number(m[1].replace(/,/g, '')));
+  return found.every((n) => allowed.has(n));
+}
+
+// POST /api/draft  { kind: "bank"|"omb", facts, evaluation, template: {en, hi} }
+apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb' }), async (req, res) => {
+  if (!hasLlmKey()) return keyNotSet(res, 'LLM');
+  const { kind, facts, evaluation, template } = req.body || {};
+  if (!facts || !evaluation) return res.status(400).json({ error: 'bad_request' });
+  try {
+    const r = await chatJSON(
+      DRAFT_SYSTEM,
+      { kind: kind === 'omb' ? 'omb' : 'bank', facts, rules: evaluation.rules, timeline: evaluation.timeline, today: evaluation.today, template },
+      { temperature: 0.2, maxTokens: 2500 },
+    );
+    const en = STR(r?.en, 8000);
+    if (!en) throw new ProviderError('The AI draft was empty.', 502);
+    if (!amountsAreKnown(en, facts)) {
+      return res.status(422).json({ error: 'unverified_amounts', message: 'The AI draft had an amount you did not confirm, so Arzi kept the template letter.' });
+    }
+    res.json({ en, hi: STR(r?.hi, 8000), hi_deva: STR(r?.hi_deva, 3000) });
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
