@@ -32,8 +32,8 @@ docker compose up --build
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPENAI_API_KEY` | – | Enables both speech-to-text and the LLM |
-| `STT_BASE_URL` / `STT_API_KEY` / `STT_MODEL` | OpenAI / same key / `whisper-1` | Speech-to-text. Set to Groq (`https://api.groq.com/openai/v1`, `whisper-large-v3`) for a free swap |
-| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | OpenAI / same key / `gpt-4o-mini` | Any OpenAI-compatible chat model |
+| `STT_BASE_URL` / `STT_API_KEY` / `STT_MODEL` | OpenAI / same key / `gpt-transcribe` | Speech-to-text (`whisper-1` also works). Set to Groq (`https://api.groq.com/openai/v1`, `whisper-large-v3`) for a free swap |
+| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | OpenAI / same key / `gpt-6-luna` | Any OpenAI-compatible chat model; settings are adapted automatically for reasoning and non-reasoning models |
 
 Keys stay on the server. The browser never sees them.
 
@@ -53,7 +53,7 @@ For development, run `npm start` and `npm run dev` together (Vite on :5173 proxi
 ## How it works
 
 ```
- voice (hold-to-talk) ──► /api/transcribe ──► Whisper (language hint = toggle) ──► mask OTP/PIN/card no.
+ voice (hold-to-talk) ──► /api/transcribe ──► speech-to-text (language hint = toggle) ──► mask OTP/PIN/card no.
  or typed text                                                                   └► Devanagari → Roman (LLM)
         │
         ▼

@@ -12,12 +12,12 @@ export const config = {
   stt: {
     apiKey: clean(process.env.STT_API_KEY) || openaiKey,
     baseUrl: (clean(process.env.STT_BASE_URL) || 'https://api.openai.com/v1').replace(/\/$/, ''),
-    model: clean(process.env.STT_MODEL) || 'whisper-1',
+    model: clean(process.env.STT_MODEL) || 'gpt-transcribe',
   },
   llm: {
     apiKey: clean(process.env.LLM_API_KEY) || openaiKey,
     baseUrl: (clean(process.env.LLM_BASE_URL) || 'https://api.openai.com/v1').replace(/\/$/, ''),
-    model: clean(process.env.LLM_MODEL) || 'gpt-4o-mini',
+    model: clean(process.env.LLM_MODEL) || 'gpt-6-luna',
   },
 };
 

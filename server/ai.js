@@ -40,64 +40,94 @@ const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4', 'aud
 const STT_PROMPT =
   'Credit card bill, due date, late fee, GST, UPI, NEFT, minimum amount due, complaint number, RBI Ombudsman, HDFC, ICICI, SBI Card, Axis, Kotak, IDFC FIRST. Mera bill 5 November ko due tha, maine 7 November ko pay kiya.';
 
-/** Speech-to-text. `lang` is the toggle's language, used as Whisper's hint. */
+/**
+ * When a model rejects a request setting (400 "Unsupported parameter ..."),
+ * adjust and retry, so older chat models, newer reasoning models and other
+ * OpenAI-compatible providers all work without code changes.
+ * Returns true if something was changed and the call should be retried.
+ */
+export function adaptToError(payload, message) {
+  const m = String(message || '');
+  if (/max_tokens/.test(m) && 'max_tokens' in payload) {
+    payload.max_completion_tokens = Math.max(payload.max_tokens * 3, 6000); // reasoning tokens count too
+    delete payload.max_tokens;
+    return true;
+  }
+  for (const k of ['temperature', 'response_format', 'reasoning_effort', 'max_completion_tokens', 'prompt', 'language']) {
+    if (m.includes(k) && k in payload) {
+      delete payload[k];
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Newer OpenAI models (gpt-5 and later, o-series) are reasoning models. */
+export const isReasoningModel = (model) => /^(o\d|gpt-([5-9]|\d{2}))/i.test(model || '');
+
+/** Speech-to-text. `lang` is the toggle's language, used as the model's hint. */
 export async function transcribeAudio(buffer, mime, lang) {
   const type = (mime || 'audio/webm').split(';')[0];
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type }), `speech.${EXT[type] || 'webm'}`);
-  form.append('model', config.stt.model);
-  if (lang) form.append('language', lang);
-  form.append('prompt', STT_PROMPT);
-  form.append('temperature', '0');
-  form.append('response_format', 'json');
+  const fields = { model: config.stt.model, prompt: STT_PROMPT, temperature: '0', response_format: 'json' };
+  if (lang) fields.language = lang;
   return withTimeout(async (signal) => {
-    const res = await fetch(`${config.stt.baseUrl}/audio/transcriptions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${config.stt.apiKey}` },
-      body: form,
-      signal,
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ProviderError(explain(res.status, body), res.status);
-    return String(body.text || '').trim();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const form = new FormData();
+      form.append('file', new Blob([buffer], { type }), `speech.${EXT[type] || 'webm'}`);
+      for (const [k, v] of Object.entries(fields)) form.append(k, v);
+      const res = await fetch(`${config.stt.baseUrl}/audio/transcriptions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.stt.apiKey}` },
+        body: form,
+        signal,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) return String(body.text || '').trim();
+      if (res.status === 400 && adaptToError(fields, body?.error?.message)) continue;
+      throw new ProviderError(explain(res.status, body), res.status);
+    }
+    throw new ProviderError('Speech-to-text rejected the request.', 400);
   }, 45000);
 }
 
 /** Chat completion that must return a JSON object. */
 export async function chatJSON(system, user, { temperature = 0, maxTokens = 1800 } = {}) {
+  const model = config.llm.model;
   const payload = {
-    model: config.llm.model,
-    temperature,
-    max_tokens: maxTokens,
+    model,
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: typeof user === 'string' ? user : JSON.stringify(user) },
     ],
   };
+  if (isReasoningModel(model)) {
+    // Keep reasoning short: these are simple extraction/drafting jobs and the user is waiting.
+    payload.reasoning_effort = 'low';
+    payload.max_completion_tokens = Math.max(maxTokens * 3, 6000);
+  } else {
+    payload.temperature = temperature;
+    payload.max_tokens = maxTokens;
+  }
   return withTimeout(async (signal) => {
-    let res = await fetch(`${config.llm.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${config.llm.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal,
-    });
-    let body = await res.json().catch(() => ({}));
-    // Some compatible providers reject response_format; retry once without it.
-    if (res.status === 400 && /response_format/i.test(body?.error?.message || '')) {
-      delete payload.response_format;
-      res = await fetch(`${config.llm.baseUrl}/chat/completions`, {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await fetch(`${config.llm.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${config.llm.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal,
       });
-      body = await res.json().catch(() => ({}));
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const text = body?.choices?.[0]?.message?.content || '';
+        if (!text.trim()) throw new ProviderError('The AI returned an empty answer (output limit reached). Try again.', 502);
+        return parseJSONLoose(text);
+      }
+      if (res.status === 400 && adaptToError(payload, body?.error?.message)) continue;
+      throw new ProviderError(explain(res.status, body), res.status);
     }
-    if (!res.ok) throw new ProviderError(explain(res.status, body), res.status);
-    const text = body?.choices?.[0]?.message?.content || '';
-    return parseJSONLoose(text);
-  }, 45000);
+    throw new ProviderError('The AI service rejected the request.', 400);
+  }, 60000);
 }
 
 export function parseJSONLoose(text) {
