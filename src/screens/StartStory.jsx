@@ -1,6 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
+import { voiceSummary, voicesReady, ttsSupported } from '../lib/tts.js';
+
+function SoundCheck({ lang, say }) {
+  const [info, setInfo] = useState(null);
+  async function run() {
+    await voicesReady();
+    setInfo(ttsSupported() ? voiceSummary() : { count: 0 });
+    say('greet');
+  }
+  const L = lang === 'hi';
+  return (
+    <div className="small">
+      <button className="linkish" onClick={run}>🔊 {L ? 'Awaaz check kariye' : 'Sound check'}</button>
+      {info && (
+        <div className="muted" style={{ marginTop: 4 }}>
+          {info.count === 0
+            ? L
+              ? 'Is browser mein koi awaaz nahi mili. Chrome use kariye.'
+              : 'This browser has no speech voices. Please use Chrome.'
+            : `${L ? 'Hindi awaaz' : 'Hindi voice'}: ${info.hi || (L ? 'nahi mili' : 'not found')} · English: ${info.en || '—'}. ${L ? 'Kuch sunai nahi diya? Computer ki volume aur Chrome tab ka mute check kariye.' : "Heard nothing? Check your computer's volume and that the Chrome tab isn't muted."}`}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Start({ ctx }) {
   const { t, lang, health, startNew, startDemo, go } = ctx;
@@ -24,6 +49,7 @@ export function Start({ ctx }) {
             : "1. Say or type what happened. 2. Arzi checks RBI's rules. 3. It tells you what to do today and by when. 4. It writes the letter to the bank, and has the Ombudsman complaint ready if needed."}
         </div>
       </div>
+      <SoundCheck lang={lang} say={ctx.say} />
       <p className="keys">
         {health == null
           ? '…'

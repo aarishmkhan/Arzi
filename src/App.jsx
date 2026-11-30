@@ -9,7 +9,7 @@ import { defaultRelief } from '../shared/templates.js';
 import { DEMO_FACTS, DEMO_STORY, DEMO_TODAY, DEMO_ANSWERS } from '../shared/demoCase.js';
 import { SAY, ui } from './config/strings.js';
 import { LANGUAGES, DEFAULT_LANG, langInfo } from './config/languages.js';
-import { speak, stop, hasVoiceFor, ttsSupported } from './lib/tts.js';
+import { speak, stop, ttsSupported } from './lib/tts.js';
 import { saveCase, newId } from './lib/storage.js';
 import { getHealth, extractFacts } from './lib/api.js';
 import { Start, Story, Confirm, Missing, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
@@ -113,11 +113,9 @@ export default function App() {
       if (SAY[textEnOrKey]) text = fill(lang === 'hi' ? SAY[textEnOrKey].hi_deva : SAY[textEnOrKey].en, vars);
       else text = lang === 'hi' ? devaText || textEnOrKey : textEnOrKey;
       if (!ttsSupported()) return;
-      if (!hasVoiceFor(info.ttsLang) && window.speechSynthesis.getVoices().length) {
-        flash(ui('noVoice', lang));
-        return;
-      }
-      speak(text, info.ttsLang);
+      speak(text, info.ttsLang).then((res) => {
+        if (res === 'novoice') flash(ui('noVoice', lang));
+      });
     },
     [lang, flash],
   );
@@ -160,8 +158,8 @@ export default function App() {
   function startNew() {
     setMaskWarn(false);
     setC(newCase({ demo: false }));
+    go('story'); // navigate first: go() stops any speech
     say('greet');
-    go('story');
   }
 
   function startDemo() {

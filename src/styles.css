@@ -124,3 +124,5 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: .88rem
 .steps span { flex: 1; height: 4px; border-radius: 4px; background: var(--line); }
 .steps span.on { background: var(--brand-2); }
 .speak { border: 0; background: #fff; border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: .85rem; }
+.meter { width: 160px; height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--accent); transition: width .1s linear; }
