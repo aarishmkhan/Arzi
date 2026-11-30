@@ -14,6 +14,14 @@ export const config = {
     baseUrl: (clean(process.env.STT_BASE_URL) || 'https://api.openai.com/v1').replace(/\/$/, ''),
     model: clean(process.env.STT_MODEL) || 'gpt-transcribe',
   },
+  tts: {
+    apiKey: clean(process.env.TTS_API_KEY) || openaiKey,
+    baseUrl: (clean(process.env.TTS_BASE_URL) || 'https://api.openai.com/v1').replace(/\/$/, ''),
+    model: clean(process.env.TTS_MODEL) || 'gpt-4o-mini-tts',
+    voice: clean(process.env.TTS_VOICE) || 'marin',
+    // Set TTS_ENABLED=false to always use the free browser voice.
+    enabled: clean(process.env.TTS_ENABLED).toLowerCase() !== 'false',
+  },
   llm: {
     apiKey: clean(process.env.LLM_API_KEY) || openaiKey,
     baseUrl: (clean(process.env.LLM_BASE_URL) || 'https://api.openai.com/v1').replace(/\/$/, ''),
@@ -23,6 +31,7 @@ export const config = {
 
 export const hasSttKey = () => !looksLikePlaceholder(config.stt.apiKey);
 export const hasLlmKey = () => !looksLikePlaceholder(config.llm.apiKey);
+export const hasTtsKey = () => config.tts.enabled && !looksLikePlaceholder(config.tts.apiKey);
 
 export function providerName(baseUrl) {
   try {

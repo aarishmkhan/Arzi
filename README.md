@@ -35,6 +35,8 @@ docker compose up --build
 | `STT_BASE_URL` / `STT_API_KEY` / `STT_MODEL` | OpenAI / same key / `gpt-transcribe` | Speech-to-text (`whisper-1` also works). Set to Groq (`https://api.groq.com/openai/v1`, `whisper-large-v3`) for a free swap |
 | `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | OpenAI / same key / `gpt-6-luna` | Any OpenAI-compatible chat model; settings are adapted automatically for reasoning and non-reasoning models |
 
+| `TTS_MODEL` / `TTS_VOICE` / `TTS_ENABLED` | `gpt-4o-mini-tts` / `marin` / on | Arzi's spoken voice when a key is set. Without a key (or `TTS_ENABLED=false`) the free browser voice is used |
+
 Keys stay on the server. The browser never sees them.
 
 ### Without Docker
@@ -66,7 +68,7 @@ For development, run `npm start` and `npm run dev` together (Vite on :5173 proxi
  letters: shared/templates.js (always)  +  /api/draft (optional AI redraft, amounts verified)
         │
         ▼
- browser text-to-speech, per sentence (hi-IN from Devanagari, en-IN)
+ speech: OpenAI TTS via /api/speak when a key is set; otherwise free browser text-to-speech (hi-IN from Devanagari, en-IN)
 ```
 
 **The LLM never decides a rule.** It only extracts facts, transliterates, and drafts. Rule checks and deadline maths are plain code in `shared/engine.js`, tested in `tests/`.

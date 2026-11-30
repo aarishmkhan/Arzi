@@ -155,3 +155,43 @@ export function looksUnreliable(text) {
 }
 
 export const hasDevanagari = (s) => /[ऀ-ॿ]/.test(s || '');
+
+// Arzi's spoken voice when a key is set (natural Hindi). Without a key the
+// browser's free voice is used instead.
+const TTS_STYLE = {
+  hi: 'Speak in natural Hindi with a warm, calm Indian accent, like a helpful bank officer. Clear and unhurried. Read numbers and dates naturally in Hindi.',
+  en: 'Speak in clear Indian English with a warm, calm tone, like a helpful bank officer. Unhurried.',
+};
+
+export async function synthesizeSpeech(text, lang) {
+  const payload = {
+    model: config.tts.model,
+    voice: config.tts.voice,
+    input: text,
+    instructions: TTS_STYLE[lang] || TTS_STYLE.en,
+    response_format: 'mp3',
+  };
+  return withTimeout(async (signal) => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const res = await fetch(`${config.tts.baseUrl}/audio/speech`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.tts.apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal,
+      });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      const body = await res.json().catch(() => ({}));
+      const msg = String(body?.error?.message || '');
+      if (res.status === 400 && /voice/i.test(msg) && payload.voice !== 'coral') {
+        payload.voice = 'coral'; // a voice every speech model supports
+        continue;
+      }
+      if (res.status === 400 && /instructions/i.test(msg) && payload.instructions) {
+        delete payload.instructions;
+        continue;
+      }
+      throw new ProviderError(explain(res.status, body), res.status);
+    }
+    throw new ProviderError('Text-to-speech rejected the request.', 400);
+  }, 30000);
+}

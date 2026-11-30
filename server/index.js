@@ -5,7 +5,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { config, hasSttKey, hasLlmKey, providerName } from './config.js';
+import { config, hasSttKey, hasLlmKey, hasTtsKey, providerName } from './config.js';
 import { apiRouter } from './routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +20,7 @@ app.get('/api/health', (_req, res) => {
     app: 'arzi',
     stt: { keySet: hasSttKey(), provider: providerName(config.stt.baseUrl), model: config.stt.model },
     llm: { keySet: hasLlmKey(), provider: providerName(config.llm.baseUrl), model: config.llm.model },
+    tts: { keySet: hasTtsKey(), provider: providerName(config.tts.baseUrl), model: config.tts.model },
   });
 });
 
@@ -43,4 +44,5 @@ app.listen(config.port, '0.0.0.0', () => {
   console.log(`Arzi running on http://localhost:${config.port}`);
   console.log(`  speech-to-text key: ${hasSttKey() ? 'set' : 'not set (demo/typing only)'}`);
   console.log(`  LLM key:            ${hasLlmKey() ? 'set' : 'not set (template letters)'}`);
+  console.log(`  voice (TTS):        ${hasTtsKey() ? config.tts.model : 'browser voice (free)'}`);
 });

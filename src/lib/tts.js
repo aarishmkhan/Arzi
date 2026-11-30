@@ -16,6 +16,17 @@ let queue = []; // keep utterances referenced while they play
 let pending = null;
 let lastError = '';
 let gen = 0; // bumps on every stop(); a speak() started earlier is then abandoned
+let cloud = false; // server voice (OpenAI TTS) available
+let audioEl = null;
+let aborter = null;
+
+/** Use the server's voice (set when /api/health reports a TTS key). */
+export function setCloudVoice(on) {
+  cloud = !!on;
+}
+export function usingCloudVoice() {
+  return cloud;
+}
 
 function loadVoices() {
   if (synth) voices = synth.getVoices();
@@ -87,6 +98,12 @@ export function stop() {
   gen++;
   clearTimeout(pending);
   if (synth) synth.cancel();
+  if (audioEl) {
+    audioEl.pause();
+    audioEl = null;
+  }
+  aborter?.abort();
+  aborter = null;
   queue = [];
   setSpeaking(false);
 }
@@ -100,10 +117,15 @@ export function stop() {
  * @param {'hi-IN'|'en-IN'} bcp47
  */
 export async function speak(text, bcp47 = 'hi-IN') {
-  if (!synth) return 'nosupport';
   if (!text) return 'ok';
   stop();
   const mine = gen;
+  if (cloud) {
+    const r = await speakCloud(text, bcp47, mine);
+    if (r === 'ok' || mine !== gen) return 'ok';
+    // server voice failed: fall back to the browser's voice below
+  }
+  if (!synth) return 'nosupport';
   await voicesReady();
   if (mine !== gen) return 'ok'; // something newer stopped or replaced this
   const voice = pickVoice(bcp47);
@@ -141,6 +163,82 @@ export async function speak(text, bcp47 = 'hi-IN') {
   return 'ok';
 }
 
+/** Group sentences into chunks the server can voice quickly. */
+export function chunkText(text, max = 600) {
+  const out = [];
+  let cur = '';
+  for (const sentence of splitSentences(text)) {
+    if (cur && (cur + ' ' + sentence).length > max) {
+      out.push(cur);
+      cur = sentence;
+    } else cur = cur ? cur + ' ' + sentence : sentence;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+async function fetchAudio(text, lang, signal) {
+  const res = await fetch('/api/speak', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, lang }),
+    signal,
+  });
+  if (!res.ok) throw new Error('tts ' + res.status);
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */
+async function speakCloud(text, bcp47, mine) {
+  const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
+  const chunks = chunkText(text);
+  aborter = new AbortController();
+  const signal = aborter.signal;
+  setSpeaking(true);
+  let next = fetchAudio(chunks[0], lang, signal);
+  for (let i = 0; i < chunks.length; i++) {
+    let url;
+    try {
+      url = await next;
+    } catch (e) {
+      if (mine !== gen) return 'ok';
+      lastError = String(e?.message || e);
+      console.warn('[arzi tts] server voice failed:', lastError);
+      if (i === 0) {
+        setSpeaking(false);
+        return 'fail';
+      }
+      break;
+    }
+    if (mine !== gen) return 'ok';
+    next = i + 1 < chunks.length ? fetchAudio(chunks[i + 1], lang, signal) : null;
+    next?.catch(() => {});
+    const a = new Audio(url);
+    audioEl = a;
+    try {
+      await a.play();
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      lastError = String(e?.name || e);
+      console.warn('[arzi tts] audio play blocked:', lastError);
+      if (i === 0) {
+        setSpeaking(false);
+        return 'fail';
+      }
+      break;
+    }
+    await new Promise((resolve) => {
+      a.onended = resolve;
+      a.onerror = resolve;
+      a.onpause = resolve;
+    });
+    URL.revokeObjectURL(url);
+    if (mine !== gen) return 'ok';
+  }
+  if (mine === gen) setSpeaking(false);
+  return 'ok';
+}
+
 /** Read digits back in groups of four: "633412987105" → "6334 1298 7105". */
 export function digitGroups(s) {
   return String(s || '')
@@ -151,6 +249,7 @@ export function digitGroups(s) {
 /** For the sound check on the start screen. */
 export function voiceSummary() {
   loadVoices();
+  if (cloud) return { count: voices.length, cloud: true, hi: 'OpenAI', en: 'OpenAI' };
   const hi = pickVoice('hi-IN');
   const en = pickVoice('en-IN');
   return { count: voices.length, hi: hi ? `${hi.name} (${hi.lang})` : null, en: en ? `${en.name} (${en.lang})` : null };

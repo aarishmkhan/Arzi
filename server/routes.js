@@ -4,8 +4,8 @@
 
 import express from 'express';
 import fs from 'node:fs';
-import { hasSttKey, hasLlmKey } from './config.js';
-import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError } from './ai.js';
+import { hasSttKey, hasLlmKey, hasTtsKey } from './config.js';
+import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError, synthesizeSpeech } from './ai.js';
 import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { matchBank } from '../shared/parse.js';
@@ -163,3 +163,24 @@ apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb
   }
 });
 
+
+// POST /api/speak  { text, lang }  -> audio/mpeg
+const ttsCache = new Map(); // same line twice (e.g. the greeting) costs nothing
+apiRouter.post('/speak', limit(120, 10 * 60 * 1000), express.json({ limit: '16kb' }), async (req, res) => {
+  if (!hasTtsKey()) return keyNotSet(res, 'Text-to-speech');
+  const text = typeof req.body?.text === 'string' ? maskSensitive(req.body.text.slice(0, 1500)).text.trim() : '';
+  const lang = req.body?.lang === 'en' ? 'en' : 'hi';
+  if (!text) return res.status(400).json({ error: 'no_text' });
+  const key = lang + '|' + text;
+  try {
+    let audio = ttsCache.get(key);
+    if (!audio) {
+      audio = await synthesizeSpeech(text, lang);
+      if (ttsCache.size > 200) ttsCache.delete(ttsCache.keys().next().value);
+      ttsCache.set(key, audio);
+    }
+    res.set('Content-Type', 'audio/mpeg').set('Cache-Control', 'no-store').send(audio);
+  } catch (e) {
+    fail(res, e);
+  }
+});

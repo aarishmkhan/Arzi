@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
-import { voiceSummary, voicesReady, ttsSupported } from '../lib/tts.js';
+import { voiceSummary, voicesReady } from '../lib/tts.js';
 
 function SoundCheck({ lang, say }) {
   const [info, setInfo] = useState(null);
   async function run() {
     await voicesReady();
-    setInfo(ttsSupported() ? voiceSummary() : { count: 0 });
+    setInfo(voiceSummary());
     say('greet');
   }
   const L = lang === 'hi';
@@ -16,7 +16,11 @@ function SoundCheck({ lang, say }) {
       <button className="linkish" onClick={run}>🔊 {L ? 'Awaaz check kariye' : 'Sound check'}</button>
       {info && (
         <div className="muted" style={{ marginTop: 4 }}>
-          {info.count === 0
+          {info.cloud
+            ? L
+              ? 'Awaaz: OpenAI (key se). Kuch sunai nahi diya? Computer ki volume aur Chrome tab ka mute check kariye.'
+              : "Voice: OpenAI (via your key). Heard nothing? Check your computer's volume and that the Chrome tab isn't muted."
+            : info.count === 0
             ? L
               ? 'Is browser mein koi awaaz nahi mili. Chrome use kariye.'
               : 'This browser has no speech voices. Please use Chrome.'
@@ -53,7 +57,7 @@ export function Start({ ctx }) {
       <p className="keys">
         {health == null
           ? '…'
-          : `${lang === 'hi' ? 'Awaaz' : 'Voice'}: ${health.stt?.keySet ? `${health.stt.provider} ✓` : lang === 'hi' ? 'key set nahi (demo/typing)' : 'key not set (demo/typing)'} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : lang === 'hi' ? 'key set nahi (template letters)' : 'key not set (template letters)'}`}
+          : `${lang === 'hi' ? 'Awaaz' : 'Voice'}: ${health.stt?.keySet ? `${health.stt.provider} ✓` : lang === 'hi' ? 'key set nahi (demo/typing)' : 'key not set (demo/typing)'} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : lang === 'hi' ? 'key set nahi (template letters)' : 'key not set (template letters)'} · ${lang === 'hi' ? 'Bolne ki awaaz' : 'Speech'}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : lang === 'hi' ? 'browser' : 'browser'}`}
       </p>
     </>
   );
