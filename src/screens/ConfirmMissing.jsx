@@ -4,7 +4,7 @@ import { FACT_FIELDS, QUESTIONS, UI, spoken, fillText } from '../config/strings.
 import { money, COMPLAINT_TYPES } from '../../shared/engine.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { digitGroups, prefetch } from '../lib/tts.js';
-import { extractFacts } from '../lib/api.js';
+import { extractFacts, errorText } from '../lib/api.js';
 import { checkField, spokenDigits, numberWordsToDigits, dayWordsToDigits, typedMobile, DIGIT_FIELDS } from '../../shared/numbers.js';
 import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
@@ -84,7 +84,7 @@ function Editor({ field, value, onSave, ctx }) {
 }
 
 export function Confirm({ ctx }) {
-  const { t, L, lang, c, say, updateFacts, update, confirmed, sttReady, llmReady, today, onLangHint } = ctx;
+  const { t, L, lang, c, say, updateFacts, update, confirmed, sttReady, llmReady, today, onLangHint, flash } = ctx;
   const f = c.facts;
   const [editing, setEditing] = useState(null);
   const [heard, setHeard] = useState('');
@@ -118,6 +118,7 @@ export function Confirm({ ctx }) {
     if (!llmReady) return;
     const r = await extractFacts({ text, lang: lang === 'en' ? 'en' : 'hi', today, facts: f, mode: 'correction' });
     if (r?.facts) updateFacts(Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v != null && v !== '')));
+    else if (r?.error) flash(L(errorText(r, 'fix')), 7000);
   }
 
   const fields = FACT_FIELDS.filter((fl) => f.product === 'credit_card' || fl.key !== 'cardLast4');
@@ -125,6 +126,12 @@ export function Confirm({ ctx }) {
   return (
     <>
       <h2>{t('confirmTitle')}</h2>
+      {/* The AI was slow or failed, so the plain-code reader filled the cards: ask the user to check them. */}
+      {c.aiNotice && (
+        <div className="banner warn small" role="alert">
+          {L(c.aiNotice)}
+        </div>
+      )}
       {c.story && (
         <div className="card small">
           <div className="muted">{t('yourStory')}</div>
@@ -405,7 +412,9 @@ export function Missing({ ctx }) {
           </button>
         )}
         {/* A name goes into the English letter, so it is transcribed in Roman letters even in Devanagari mode. */}
-        {sttReady && <Mic lang={lang} sttReady compact roman={key === 'name'} onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} />}
+        {sttReady && (
+          <Mic lang={lang} sttReady compact roman={key === 'name'} onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} onError={fail} />
+        )}
       </div>
     </>
   );

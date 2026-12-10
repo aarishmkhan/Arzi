@@ -5,22 +5,26 @@
 //   3. draft letters from confirmed facts.
 // It never decides whether a rule passes; shared/engine.js does that.
 
-import { config } from './config.js';
+import { config, TIMEOUTS } from './config.js';
 
+/** kind tells the browser which message to show: timeout | network | key | busy | failed. */
 export class ProviderError extends Error {
-  constructor(message, status) {
+  constructor(message, status, kind) {
     super(message);
     this.status = status;
+    this.kind = kind || (status === 401 || status === 403 ? 'key' : status === 429 ? 'busy' : status === 504 ? 'timeout' : 'failed');
   }
 }
 
-async function withTimeout(promiseFn, ms) {
+export async function withTimeout(promiseFn, ms) {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), ms);
   try {
     return await promiseFn(ctrl.signal);
   } catch (e) {
     if (e.name === 'AbortError') throw new ProviderError('The AI service took too long to answer.', 504);
+    // fetch() itself failed: no network, DNS, or the provider refused the connection.
+    if (e instanceof TypeError && /fetch/i.test(e.message)) throw new ProviderError(`Could not reach the AI service (${e.cause?.code || e.message}).`, 502, 'network');
     throw e;
   } finally {
     clearTimeout(id);
@@ -87,11 +91,11 @@ export async function transcribeAudio(buffer, mime, lang) {
       throw new ProviderError(explain(res.status, body), res.status);
     }
     throw new ProviderError('Speech-to-text rejected the request.', 400);
-  }, 45000);
+  }, TIMEOUTS.stt);
 }
 
 /** Chat completion that must return a JSON object. */
-export async function chatJSON(system, user, { temperature = 0, maxTokens = 1800 } = {}) {
+export async function chatJSON(system, user, { temperature = 0, maxTokens = 1800, timeoutMs = TIMEOUTS.extract } = {}) {
   const model = config.llm.model;
   const payload = {
     model,
@@ -127,7 +131,7 @@ export async function chatJSON(system, user, { temperature = 0, maxTokens = 1800
       throw new ProviderError(explain(res.status, body), res.status);
     }
     throw new ProviderError('The AI service rejected the request.', 400);
-  }, 60000);
+  }, timeoutMs);
 }
 
 export function parseJSONLoose(text) {
@@ -193,5 +197,28 @@ export async function synthesizeSpeech(text, lang) {
       throw new ProviderError(explain(res.status, body), res.status);
     }
     throw new ProviderError('Text-to-speech rejected the request.', 400);
-  }, 30000);
+  }, TIMEOUTS.tts);
+}
+
+/**
+ * Can we reach a provider with this key, and how fast? Used by the start
+ * screen's connection check. GET /models costs nothing. A 404 still proves the
+ * provider answered (some OpenAI-compatible hosts have no /models).
+ * @returns {{ ok: boolean, ms: number, reason?: 'timeout'|'network'|'key_rejected'|'error', status?: number }}
+ */
+export async function pingProvider(baseUrl, apiKey, ms = TIMEOUTS.check) {
+  const started = Date.now();
+  try {
+    const status = await withTimeout(async (signal) => {
+      const res = await fetch(`${baseUrl}/models`, { headers: { Authorization: `Bearer ${apiKey}` }, signal });
+      res.body?.cancel?.().catch(() => {});
+      return res.status;
+    }, ms);
+    const took = Date.now() - started;
+    if (status === 401 || status === 403) return { ok: false, ms: took, reason: 'key_rejected', status };
+    if (status < 500) return { ok: true, ms: took, status }; // it answered (404: no /models on this host)
+    return { ok: false, ms: took, reason: 'error', status };
+  } catch (e) {
+    return { ok: false, ms: Date.now() - started, reason: e.kind === 'timeout' ? 'timeout' : 'network' };
+  }
 }

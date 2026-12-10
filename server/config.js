@@ -29,6 +29,19 @@ export const config = {
   },
 };
 
+// How long to wait for each AI call before giving up (milliseconds). Kept short:
+// on slow hall Wi-Fi a clear "network is slow, type instead" beats a minute of "…".
+// The browser waits a little longer than these (src/lib/api.js), so the server's
+// own clean error arrives first.
+export const TIMEOUTS = {
+  stt: 15000, // speech-to-text
+  translit: 6000, // Devanagari → Roman after speech-to-text (optional; skipped on timeout)
+  extract: 15000, // facts from the story
+  draft: 30000, // AI letter redraft (the template letter stays if this fails)
+  tts: 12000, // one chunk of Arzi's voice
+  check: 5000, // the start screen's connection check
+};
+
 export const hasSttKey = () => !looksLikePlaceholder(config.stt.apiKey);
 export const hasLlmKey = () => !looksLikePlaceholder(config.llm.apiKey);
 export const hasTtsKey = () => config.tts.enabled && !looksLikePlaceholder(config.tts.apiKey);

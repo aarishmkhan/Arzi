@@ -4,8 +4,8 @@
 
 import express from 'express';
 import fs from 'node:fs';
-import { hasSttKey, hasLlmKey, hasTtsKey } from './config.js';
-import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError, synthesizeSpeech } from './ai.js';
+import { config, hasSttKey, hasLlmKey, hasTtsKey, providerName, TIMEOUTS } from './config.js';
+import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError, synthesizeSpeech, pingProvider } from './ai.js';
 import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { matchBank } from '../shared/parse.js';
@@ -35,13 +35,15 @@ const keyNotSet = (res, which) =>
 const fail = (res, e) => {
   const status = e instanceof ProviderError ? (e.status >= 400 && e.status < 600 ? e.status : 502) : 500;
   console.error('[api]', e.message);
-  res.status(status === 503 ? 502 : status).json({ error: 'provider_error', message: e.message });
+  // 503 is reserved for "key not set"; kind lets the browser pick a clear message in the user's language.
+  res.status(status === 503 ? 502 : status).json({ error: 'provider_error', kind: e.kind || 'failed', message: e.message });
 };
 
 async function toRoman(text) {
   if (!hasLlmKey() || !hasDevanagari(text)) return null;
   try {
-    const r = await chatJSON(TRANSLIT_SYSTEM, text, { maxTokens: 600 });
+    // Optional nicety: if it is slow, the user simply sees the Devanagari they said.
+    const r = await chatJSON(TRANSLIT_SYSTEM, text, { maxTokens: 600, timeoutMs: TIMEOUTS.translit });
     return typeof r.roman === 'string' && r.roman.trim() ? r.roman.trim() : null;
   } catch {
     return null;
@@ -58,6 +60,8 @@ apiRouter.post(
     if (!req.body?.length || req.body.length < 1500) return res.json({ text: '', unclear: true });
     try {
       const lang = /^[a-z]{2}$/.test(req.query.lang) ? req.query.lang : undefined;
+      // The recording is only passed on to speech-to-text: it is never written to disk or kept in memory.
+      res.set('Cache-Control', 'no-store');
       const raw = await transcribeAudio(req.body, req.headers['content-type'], lang);
       if (looksUnreliable(raw)) return res.json({ text: '', unclear: true });
       const masked = maskSensitive(raw);
@@ -165,7 +169,7 @@ apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb
         ...(typeof instruction === 'string' && instruction.trim() ? { instruction: maskSensitive(instruction.trim().slice(0, 600)).text } : {}),
         ...(typeof current === 'string' && current.trim() ? { current: maskSensitive(current.slice(0, 8000)).text } : {}),
       },
-      { temperature: 0.2, maxTokens: 2500 },
+      { temperature: 0.2, maxTokens: 2500, timeoutMs: TIMEOUTS.draft },
     );
     const en = STR(r?.en, 8000);
     if (!en) throw new ProviderError('The AI draft was empty.', 502);
@@ -200,4 +204,21 @@ apiRouter.post('/speak', limit(120, 10 * 60 * 1000), express.json({ limit: '16kb
   } catch (e) {
     fail(res, e);
   }
+});
+
+// GET /api/check  -> can each configured provider be reached with its key, and how fast?
+// Shown on the start screen so the team knows before a judge tries the mic.
+apiRouter.get('/check', limit(30, 10 * 60 * 1000), async (_req, res) => {
+  const services = { stt: [hasSttKey(), config.stt], llm: [hasLlmKey(), config.llm], tts: [hasTtsKey(), config.tts] };
+  const pings = new Map(); // one request per provider + key, even if all three share it
+  const out = {};
+  await Promise.all(
+    Object.entries(services).map(async ([name, [keySet, c]]) => {
+      if (!keySet) return (out[name] = { keySet: false });
+      const id = c.baseUrl + '|' + c.apiKey;
+      if (!pings.has(id)) pings.set(id, pingProvider(c.baseUrl, c.apiKey));
+      out[name] = { keySet: true, provider: providerName(c.baseUrl), ...(await pings.get(id)) };
+    }),
+  );
+  res.set('Cache-Control', 'no-store').json(out);
 });

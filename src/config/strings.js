@@ -307,6 +307,36 @@ export const UI = {
   },
   switched: { en: 'Okay, I will speak in English.', hi: 'Theek hai, ab main Hindi mein bolungi.', hd: 'ठीक है, अब मैं हिन्दी में बोलूँगी।' },
   bankFirstSay: { en: 'Before going to RBI, you must complain to the card company first.', hi: 'RBI se pehle, card company ko complaint karni hogi.', hd: 'RBI से पहले, कार्ड कंपनी को कंप्लेंट करनी होगी।' },
+  // When an AI call fails or is slow: what went wrong, then what to do instead (see errorText in lib/api.js).
+  errSlow: { en: "The network is slow, so the AI didn't answer in time.", hi: 'Network slow hai, isliye AI ne time par jawab nahi diya.', hd: 'नेटवर्क स्लो है, इसलिए AI ने टाइम पर जवाब नहीं दिया।' },
+  errNetwork: { en: "Arzi can't reach the internet right now.", hi: 'Arzi abhi internet tak nahi pahunch pa rahi.', hd: 'अर्ज़ी अभी इंटरनेट तक नहीं पहुँच पा रही।' },
+  errKey: { en: 'The AI key was rejected (check the key in .env).', hi: 'AI key nahi maani gayi (.env mein key check kariye).', hd: 'AI की नहीं मानी गई (.env में की चेक करिए)।' },
+  errBusy: { en: 'The AI service is busy or out of credit.', hi: 'AI service abhi busy hai ya credit khatam hai.', hd: 'AI सर्विस अभी बिज़ी है या क्रेडिट ख़त्म है।' },
+  errFailed: { en: "The AI service didn't answer properly.", hi: 'AI service ne theek se jawab nahi diya.', hd: 'AI सर्विस ने ठीक से जवाब नहीं दिया।' },
+  fbMic: { en: 'Try again, or type below.', hi: 'Dobara boliye, ya neeche type kariye.', hd: 'दोबारा बोलिए, या नीचे टाइप करिए।' },
+  fbStory: { en: 'Arzi read your story with simple rules instead. Please check each card.', hi: 'Arzi ne aapki baat seedhe niyamon se padhi. Har card check kariye.', hd: 'अर्ज़ी ने आपकी बात सीधे नियमों से पढ़ी। हर कार्ड चेक करिए।' },
+  fbDraft: { en: 'The standard letter is shown, and you can still edit it.', hi: 'Standard letter dikh raha hai, aap use edit kar sakte hain.', hd: 'स्टैंडर्ड लेटर दिख रहा है, आप उसे एडिट कर सकते हैं।' },
+  fbFix: { en: 'Tap a card to fix it instead.', hi: 'Card par tap karke theek kariye.', hd: 'कार्ड पर टैप करके ठीक करिए।' },
+  // Start screen: can Arzi reach its AI services right now?
+  connChecking: { en: 'Checking the connection…', hi: 'Connection check ho raha hai…', hd: 'कनेक्शन चेक हो रहा है…' },
+  connOk: { en: '{provider}: connected ({ms} ms)', hi: '{provider}: connect ho gaya ({ms} ms)', hd: '{provider}: कनेक्ट हो गया ({ms} ms)' },
+  connSlow: {
+    en: '{provider} is slow ({ms} ms). Expect delays; typing and the demo work without it.',
+    hi: '{provider} slow hai ({ms} ms). Der ho sakti hai; typing aur demo iske bina bhi chalte hain.',
+    hd: '{provider} स्लो है ({ms} ms)। देर हो सकती है; टाइपिंग और डेमो इसके बिना भी चलते हैं।',
+  },
+  connDown: {
+    en: "Can't reach {provider}. Use typing or the demo; Arzi will speak with the browser voice.",
+    hi: '{provider} tak nahi pahunch pa rahe. Typing ya demo use kariye; Arzi browser ki awaaz mein bolegi.',
+    hd: '{provider} तक नहीं पहुँच पा रहे। टाइपिंग या डेमो यूज़ करिए; अर्ज़ी ब्राउज़र की आवाज़ में बोलेगी।',
+  },
+  connKey: { en: '{provider} rejected the key. Check OPENAI_API_KEY in .env.', hi: '{provider} ne key nahi maani. .env mein OPENAI_API_KEY check kariye.', hd: '{provider} ने की नहीं मानी। .env में OPENAI_API_KEY चेक करिए।' },
+  connRecheck: { en: 'Check again', hi: 'Phir check kariye', hd: 'फिर चेक करिए' },
+  recordingNote: {
+    en: "Your recording is used only to turn your words into text. Arzi doesn't save it.",
+    hi: 'Aapki recording sirf aapki baat ko text banane ke liye use hoti hai. Arzi use save nahi karti.',
+    hd: 'आपकी रिकॉर्डिंग सिर्फ़ आपकी बात को टेक्स्ट बनाने के लिए यूज़ होती है। अर्ज़ी उसे सेव नहीं करती।',
+  },
 };
 
 export const ui = (key, lang) => (UI[key] ? pick(UI[key], lang) : key);
