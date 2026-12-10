@@ -6,6 +6,7 @@ import { fillText, pick } from '../config/strings.js';
 import { Spoken } from '../components/bits.jsx';
 import { getCase, getCurrentId } from '../lib/storage.js';
 import { connLines } from '../lib/connection.js';
+import { AUTO_SEND_SECONDS, shouldAutoSend } from '../lib/flow.js';
 
 function SoundCheck({ t, say }) {
   const [info, setInfo] = useState(null);
@@ -109,6 +110,11 @@ export function Story({ ctx }) {
   const [busy, setBusy] = useState(false);
   const [unclear, setUnclear] = useState(false);
   const [netErr, setNetErr] = useState(null); // speech-to-text failed or was slow: {en, hi, hd}
+  // After a spoken story, Arzi sends it on its own after a short countdown, so a first-time
+  // user who just speaks and waits reaches the verdict. Typing, the mic or "wait" cancels it.
+  const [countdown, setCountdown] = useState(null);
+  const textRef = useRef(text); // the Mic calls back with the props from when recording began
+  textRef.current = text;
   const typed = useRef(null);
   const prompted = useRef(false);
 
@@ -127,11 +133,23 @@ export function Story({ ctx }) {
 
   async function submit(s) {
     const v = (s ?? text).trim();
-    if (!v) return;
+    setCountdown(null);
+    if (!v || busy) return;
     setBusy(true);
     await processStory(v);
     setBusy(false);
   }
+
+  useEffect(() => {
+    if (countdown == null) return;
+    if (countdown <= 0) {
+      submit();
+      return;
+    }
+    const id = setTimeout(() => setCountdown((n) => (n == null ? null : n - 1)), 1000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countdown]);
 
   return (
     <>
@@ -140,12 +158,15 @@ export function Story({ ctx }) {
         lang={lang}
         sttReady={sttReady}
         onLangHint={onLangHint}
+        onStart={() => setCountdown(null)}
         onText={(tx, r) => {
           setUnclear(false);
           setNetErr(null);
           prompted.current = true;
           noteMasked(r?.masked);
-          setText((prev) => (prev ? prev + ' ' : '') + tx);
+          const next = (textRef.current ? textRef.current + ' ' : '') + tx;
+          setText(next);
+          if (shouldAutoSend(next)) setCountdown(AUTO_SEND_SECONDS);
         }}
         onUnclear={() => {
           setUnclear(true);
@@ -167,7 +188,7 @@ export function Story({ ctx }) {
       {netErr && <Spoken id="netErr" as="div" className="banner warn small" text={pick(netErr, lang)} />}
       <label className="field">
         {t('typeInstead')}
-        <textarea ref={typed} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('storyPlaceholder')} />
+        <textarea ref={typed} value={text} onChange={(e) => (setText(e.target.value), setCountdown(null))} placeholder={t('storyPlaceholder')} />
       </label>
       {!text && (
         <button className="linkish small" style={{ alignSelf: 'flex-start' }} onClick={() => setText(DEMO_STORY[lang === 'en' ? 'en' : lang === 'hd' ? 'hd' : 'hi'] || DEMO_STORY.hi)}>
@@ -175,8 +196,13 @@ export function Story({ ctx }) {
         </button>
       )}
       <button className="btn big" disabled={!text.trim() || busy} onClick={() => submit()}>
-        {busy ? t('transcribing') : t('understand')} →
+        {busy ? t('transcribing') : t('understand')} {countdown != null && !busy ? `(${countdown})` : '→'}
       </button>
+      {countdown != null && !busy && (
+        <button className="linkish small" style={{ alignSelf: 'center' }} onClick={() => setCountdown(null)}>
+          {t('waitMore')}
+        </button>
+      )}
     </>
   );
 }

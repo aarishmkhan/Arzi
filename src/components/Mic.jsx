@@ -26,13 +26,14 @@ const tt = (k, lang) => pick(MIC[k], lang);
  * onUnclear()               nothing usable was heard (the parent may also speak a prompt)
  * onError(msg)              speech-to-text failed or was too slow; msg is {en, hi, hd}. Without
  *                           onError the mic shows the message itself.
+ * onStart()                 the user tapped the mic (e.g. to cancel a pending auto-send)
  * onLangHint(code)          the user seems to be speaking another language than the mode
  * If onUnclear is not given, the mic shows the "say it again or type" message itself.
  *
  * Arzi stays silent from the first tap until the transcript is back (holdSpeech),
  * so nothing is spoken over the user or while their words are being processed.
  */
-export default function Mic({ lang, sttReady, onText, onUnclear, onError, onLangHint, compact = false, roman = false }) {
+export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStart, onLangHint, compact = false, roman = false }) {
   const [state, setState] = useState('idle'); // idle | starting | rec | busy
   const [mode, setMode] = useState('hold'); // hold | tap
   const [level, setLevel] = useState(0);
@@ -67,6 +68,7 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onLang
 
   async function begin() {
     setErr('');
+    onStart?.();
     unhold();
     release.current = holdSpeech(); // stop Arzi talking; quiet until the transcript is back
     setState('starting');

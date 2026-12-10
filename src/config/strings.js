@@ -53,6 +53,7 @@ export const UI = {
   fillExample: { en: 'Fill in an example story', hi: 'Ek udaharan bhar dijiye', hd: 'एक उदाहरण भर दीजिए' },
   back: { en: 'Back', hi: 'Peeche', hd: 'पीछे' },
   understand: { en: 'Check my story', hi: 'Meri baat samjhiye', hd: 'मेरी बात समझिए' },
+  waitMore: { en: 'Wait, I want to add more', hi: 'Rukiye, aur bolna hai', hd: 'रुकिए, और बोलना है' },
   yourStory: { en: 'Your story', hi: 'Aapki baat', hd: 'आपकी बात' },
   confirmTitle: { en: 'Is this right?', hi: 'Kya yeh sahi hai?', hd: 'क्या यह सही है?' },
   confirmHint: {
@@ -219,6 +220,7 @@ export const UI = {
     hi: 'Aap phir bhi bank se fee maaf karne ki request kar sakte hain, par yeh niyam wali complaint nahi hogi, aur Ombudsman se refund milna mushkil hai.',
     hd: 'आप फिर भी बैंक से फ़ीस माफ़ करने की रिक्वेस्ट कर सकते हैं, पर यह नियम वाली कंप्लेंट नहीं होगी, और ओम्बड्समैन से रिफ़ंड मिलना मुश्किल है।',
   },
+  rbiRule: { en: "RBI's rule", hi: 'RBI ka niyam', hd: 'RBI का नियम' },
   verdictContinue: { en: 'Continue with the complaint', hi: 'Complaint aage badhaiye', hd: 'कंप्लेंट आगे बढ़ाइए' },
   verdictStill: { en: 'Still write to the bank', hi: 'Phir bhi bank ko likhna hai', hd: 'फिर भी बैंक को लिखना है' },
   verdictStop: { en: 'Stop here', hi: 'Yahin rukiye', hd: 'यहीं रुकिए' },
