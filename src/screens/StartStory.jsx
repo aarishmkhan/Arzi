@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
 import { voiceSummary, voicesReady } from '../lib/tts.js';
-import { fillText } from '../config/strings.js';
+import { fillText, pick } from '../config/strings.js';
 import { Spoken } from '../components/bits.jsx';
 import { getCase, getCurrentId } from '../lib/storage.js';
+import { connLines } from '../lib/connection.js';
 
 function SoundCheck({ t, say }) {
   const [info, setInfo] = useState(null);
@@ -20,6 +21,32 @@ function SoundCheck({ t, say }) {
         <div className="muted" style={{ marginTop: 4 }}>
           {info.cloud ? t('soundCloud') : info.count === 0 ? t('soundNone') : fillText(t('soundBrowser'), { hi: info.hi || t('notFound'), en: info.en || '—' })}
         </div>
+      )}
+    </div>
+  );
+}
+
+function Connection({ ctx, problems }) {
+  const { t, conn, recheck } = ctx;
+  if (!conn) return null;
+  if (conn === 'checking') return problems ? null : <div className="conn muted">{t('connChecking')}</div>;
+  // The check itself failed (e.g. Arzi's own server is unreachable): say so as a problem.
+  const lines = conn.error ? [{ provider: 'Arzi', state: 'down', ms: 0 }] : connLines(conn);
+  const shown = lines.filter((l) => (problems ? l.state !== 'ok' : l.state === 'ok'));
+  if (!shown.length) return null;
+  const key = { key: 'connKey', down: 'connDown', slow: 'connSlow', ok: 'connOk' };
+  return (
+    <div className={problems ? 'banner warn small stack' : 'conn muted'} role={problems ? 'alert' : undefined} style={{ gap: 6 }}>
+      {shown.map((l) => (
+        <div key={l.provider}>
+          {problems ? '⚠ ' : '✓ '}
+          {fillText(t(key[l.state]), { provider: l.provider, ms: l.ms })}
+        </div>
+      ))}
+      {problems && (
+        <button className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={recheck}>
+          {t('connRecheck')}
+        </button>
       )}
     </div>
   );
@@ -54,7 +81,11 @@ export function Start({ ctx }) {
       <button className="btn big" onClick={startNew}>🎙 {t('start')}</button>
       <button className="btn big accent" onClick={startDemo}>▶ {t('demo')}</button>
       <button className="btn ghost" onClick={() => go('cases')}>📁 {t('myCases')}</button>
-      <p className="safety">🔒 {t('safety')}</p>
+      <Connection ctx={ctx} problems />
+      <p className="safety">
+        🔒 {t('safety')}
+        {health?.stt?.keySet ? ` ${t('recordingNote')}` : ''}
+      </p>
       <div className="card small stack" style={{ gap: 6 }}>
         <div>
           <b>{t('howTitle')}</b>
@@ -67,6 +98,7 @@ export function Start({ ctx }) {
           ? '…'
           : `${t('keysVoice')}: ${health.stt?.keySet ? `${health.stt.provider} ✓` : t('keysNotSetDemo')} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : t('keysNotSetTpl')} · ${t('keysSpeech')}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : t('keysBrowser')}`}
       </p>
+      <Connection ctx={ctx} />
     </>
   );
 }
@@ -76,11 +108,13 @@ export function Story({ ctx }) {
   const [text, setText] = useState(c?.story || '');
   const [busy, setBusy] = useState(false);
   const [unclear, setUnclear] = useState(false);
+  const [netErr, setNetErr] = useState(null); // speech-to-text failed or was slow: {en, hi, hd}
   const typed = useRef(null);
   const prompted = useRef(false);
 
   // Silence: after 8 seconds with nothing said or typed, ask again once.
-  // (Arzi stays quiet while the mic is recording; see setListening in tts.js.)
+  // (Arzi stays quiet from the mic tap until the transcript is back, so this
+  // can't play over a recording or while it's being processed; see holdSpeech in tts.js.)
   useEffect(() => {
     const id = setTimeout(() => {
       if (!prompted.current && !typed.current?.value) {
@@ -108,17 +142,29 @@ export function Story({ ctx }) {
         onLangHint={onLangHint}
         onText={(tx, r) => {
           setUnclear(false);
+          setNetErr(null);
           prompted.current = true;
           noteMasked(r?.masked);
           setText((prev) => (prev ? prev + ' ' : '') + tx);
         }}
         onUnclear={() => {
           setUnclear(true);
+          setNetErr(null);
           say('notUnderstood');
           typed.current?.focus();
         }}
+        onError={(msg) => {
+          // Shown and spoken, and the typing box is ready.
+          setNetErr(msg);
+          setUnclear(false);
+          prompted.current = true;
+          say(msg, {}, { id: 'netErr' });
+          typed.current?.focus();
+        }}
       />
+      {sttReady && <div className="small muted" style={{ textAlign: 'center' }}>{t('recordingNote')}</div>}
       {unclear && <Spoken id="notUnderstood" as="div" className="banner warn small" text={t('notUnderstood')} />}
+      {netErr && <Spoken id="netErr" as="div" className="banner warn small" text={pick(netErr, lang)} />}
       <label className="field">
         {t('typeInstead')}
         <textarea ref={typed} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('storyPlaceholder')} />

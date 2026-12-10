@@ -19,7 +19,15 @@ let gen = 0; // bumps on every stop(); a speak() started earlier is then abandon
 let cloud = false; // server voice (OpenAI TTS) available
 let audioEl = null;
 let aborter = null;
-let listening = false; // the mic is recording: Arzi must not talk over the user
+// While the mic records AND until its transcript comes back, Arzi must not talk
+// (R2-3: a line was heard while speech was still being processed). Each mic takes
+// its own hold, so one mic finishing can't release another's.
+const holds = new Set();
+// Server voice health: after a slow or failed line, use the browser voice for a while.
+const FIRST_AUDIO_MS = 5000; // a line whose first audio isn't ready by then is spoken by the browser voice
+const AUDIO_FETCH_MS = 13000; // give up on one chunk of server audio after this
+const CLOUD_PAUSE_MS = 120000; // after a failure, skip the server voice for 2 minutes
+let cloudPausedUntil = 0;
 const audioCache = new Map(); // lang|text -> Promise<Blob>, so prefetched lines play instantly
 // Which line (id) and which sentence of it Arzi is saying right now, so the screen can highlight it.
 let current = null; // { id, i, n } or null
@@ -36,18 +44,32 @@ export function currentSpoken() {
   return current;
 }
 
-/** Called by the mic. While it records, any speech is stopped and new speech is dropped. */
-export function setListening(on) {
-  listening = !!on;
-  if (listening) stop();
+/**
+ * Called by the mic when it starts. Stops any speech, and new speech is dropped
+ * until the returned release() is called (after the transcript is back).
+ */
+export function holdSpeech() {
+  const token = {};
+  holds.add(token);
+  stop();
+  return () => holds.delete(token);
+}
+export function speechHeld() {
+  return holds.size > 0;
 }
 
-/** Use the server's voice (set when /api/health reports a TTS key). */
+/** Use the server's voice (set when /api/health reports a TTS key and the connection check passes). */
 export function setCloudVoice(on) {
   cloud = !!on;
+  if (cloud) cloudPausedUntil = 0;
 }
+/** Server voice in use right now (configured, and not paused after a failure). */
 export function usingCloudVoice() {
-  return cloud;
+  return cloud && Date.now() >= cloudPausedUntil;
+}
+function pauseCloudVoice(why) {
+  cloudPausedUntil = Date.now() + CLOUD_PAUSE_MS;
+  console.warn('[arzi tts] server voice paused for 2 minutes; using the browser voice:', why);
 }
 
 function loadVoices() {
@@ -156,11 +178,11 @@ export function speechText(text, bcp47 = 'hi-IN') {
 }
 
 export async function speak(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
-  if (!rawText || listening) return 'ok';
+  if (!rawText || speechHeld()) return 'ok';
   const text = speechText(rawText, bcp47);
   stop();
   const mine = gen;
-  if (cloud) {
+  if (usingCloudVoice()) {
     const r = await speakCloud(text, bcp47, mine, id);
     if (r === 'ok' || mine !== gen) return 'ok';
     // server voice failed: fall back to the browser's voice below
@@ -222,14 +244,19 @@ export function chunkText(text, max = 600) {
 function getBlob(text, lang) {
   const key = lang + '|' + text;
   if (audioCache.has(key)) return audioCache.get(key);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AUDIO_FETCH_MS);
   const p = fetch('/api/speak', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, lang }),
-  }).then((res) => {
-    if (!res.ok) throw new Error('tts ' + res.status);
-    return res.blob();
-  });
+    signal: ctrl.signal,
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error('tts ' + res.status);
+      return res.blob();
+    })
+    .finally(() => clearTimeout(timer));
   p.catch(() => audioCache.delete(key)); // only keep successes
   audioCache.set(key, p);
   if (audioCache.size > 120) audioCache.delete(audioCache.keys().next().value);
@@ -256,9 +283,16 @@ const chunksFor = (text, id) => (id ? splitSentences(text) : chunkText(text));
 
 /** Start generating the server voice for a line now, so it plays without delay later. Pass the same id as speak(). */
 export function prefetch(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
-  if (!cloud || !rawText) return;
+  if (!usingCloudVoice() || !rawText) return;
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
   for (const c of chunksFor(speechText(rawText, bcp47), id)) getBlob(c, lang).catch(() => {});
+}
+
+function withLimit(p, ms) {
+  let timer;
+  return Promise.race([p, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('server voice too slow')), ms)))]).finally(() =>
+    clearTimeout(timer),
+  );
 }
 
 /** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */
@@ -272,11 +306,14 @@ async function speakCloud(text, bcp47, mine, id) {
   for (let i = 0; i < chunks.length; i++) {
     let url;
     try {
-      url = await next;
+      // The first audio must be ready soon, or the line is said by the browser voice
+      // instead (talking 10 s late, over whatever the user is doing, is worse).
+      url = i === 0 ? await withLimit(next, FIRST_AUDIO_MS) : await next;
     } catch (e) {
       if (mine !== gen) return 'ok';
       lastError = String(e?.message || e);
       console.warn('[arzi tts] server voice failed:', lastError);
+      pauseCloudVoice(lastError);
       if (i === 0) {
         setSpeaking(false);
         return 'fail';
@@ -326,7 +363,7 @@ export function digitGroups(s) {
 /** For the sound check on the start screen. */
 export function voiceSummary() {
   loadVoices();
-  if (cloud) return { count: voices.length, cloud: true, hi: 'OpenAI', en: 'OpenAI' };
+  if (usingCloudVoice()) return { count: voices.length, cloud: true, hi: 'OpenAI', en: 'OpenAI' };
   const hi = pickVoice('hi-IN');
   const en = pickVoice('en-IN');
   return { count: voices.length, hi: hi ? `${hi.name} (${hi.lang})` : null, en: en ? `${en.name} (${en.lang})` : null };

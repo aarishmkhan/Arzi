@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { transcribe } from '../lib/api.js';
+import { transcribe, errorText } from '../lib/api.js';
 import { ui, pick, MIC } from '../config/strings.js';
 import { langInfo } from '../config/languages.js';
-import { setListening } from '../lib/tts.js';
+import { holdSpeech } from '../lib/tts.js';
 import { detectSpokenLanguage } from '../lib/langDetect.js';
 import { runCommand } from '../lib/voiceCommands.js';
 
@@ -24,18 +24,38 @@ const tt = (k, lang) => pick(MIC[k], lang);
 /**
  * onText(text, result)      what was heard (Roman Hindi in 'hi' mode, Devanagari in 'hd')
  * onUnclear()               nothing usable was heard (the parent may also speak a prompt)
+ * onError(msg)              speech-to-text failed or was too slow; msg is {en, hi, hd}. Without
+ *                           onError the mic shows the message itself.
  * onLangHint(code)          the user seems to be speaking another language than the mode
  * If onUnclear is not given, the mic shows the "say it again or type" message itself.
+ *
+ * Arzi stays silent from the first tap until the transcript is back (holdSpeech),
+ * so nothing is spoken over the user or while their words are being processed.
  */
-export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, compact = false, roman = false }) {
+export default function Mic({ lang, sttReady, onText, onUnclear, onError, onLangHint, compact = false, roman = false }) {
   const [state, setState] = useState('idle'); // idle | starting | rec | busy
   const [mode, setMode] = useState('hold'); // hold | tap
   const [level, setLevel] = useState(0);
   const [err, setErr] = useState('');
   const r = useRef({}); // recorder, stream, audio context, timers, flags
 
-  useEffect(() => () => cleanup(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const mounted = useRef(true);
+  const release = useRef(null); // ends this mic's speech hold
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      cleanup();
+      unhold();
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
+  function unhold() {
+    release.current?.();
+    release.current = null;
+  }
+
+  /** Mic and meter off. The speech hold stays until the transcript is back (see finish). */
   function cleanup() {
     const s = r.current;
     clearInterval(s.poll);
@@ -43,12 +63,12 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
     s.ctx?.close?.().catch(() => {});
     r.current = {};
     setLevel(0);
-    setListening(false);
   }
 
   async function begin() {
     setErr('');
-    setListening(true); // stop Arzi talking and keep it quiet while recording
+    unhold();
+    release.current = holdSpeech(); // stop Arzi talking; quiet until the transcript is back
     setState('starting');
     const s = (r.current = { pressedAt: Date.now(), released: false, heard: false, maxLevel: 0, chunks: [] });
     try {
@@ -71,6 +91,7 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
       setState('rec');
     } catch (ex) {
       cleanup();
+      unhold();
       setState('idle');
       setErr(ex?.name === 'NotAllowedError' ? tt('denied', lang) : ex?.name === 'NotFoundError' ? tt('none', lang) : String(ex?.message || ex));
     }
@@ -125,16 +146,19 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
   async function finish(s) {
     const ms = Date.now() - (s.startedAt || Date.now());
     const blob = new Blob(s.chunks, { type: s.rec?.mimeType || 'audio/webm' });
+    s.chunks = []; // the recording lives only in this blob, which is sent once and then dropped
     const silentMic = s.ctx && s.maxLevel < 0.004; // the meter saw essentially nothing
     cleanup();
     setMode('hold');
     if (silentMic) {
+      unhold();
       setState('idle');
       setErr(tt('noSound', lang));
       return;
     }
     const unclear = () => (onUnclear ? onUnclear() : setErr(ui('notUnderstood', lang)));
     if (ms < 500 || blob.size < 1500 || (s.ctx && s.maxLevel < 0.012)) {
+      unhold();
       setState('idle');
       unclear();
       return;
@@ -142,9 +166,17 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onLangHint, com
     setState('busy');
     // roman: values for the English letter / RBI form (name, address) come back in Roman letters.
     const res = await transcribe(blob, langInfo(lang).sttHint, lang === 'hd' && !roman ? 'deva' : 'roman');
+    // Only now may Arzi speak again (the callbacks below may say something).
+    unhold();
+    if (!mounted.current) return;
     setState('idle');
     if (res.keyNotSet) return setErr(ui('keyNotSet', lang));
-    if (res.error) return setErr(res.message || res.error);
+    if (res.error) {
+      const msg = errorText(res, 'mic');
+      if (onError) onError(msg);
+      else setErr(pick(msg, lang));
+      return;
+    }
     const text = (res.text || '').trim();
     if (!text || res.unclear) return unclear();
     if (runCommand(res.original || text) || runCommand(text)) return; // "speak in English", "Koi jawab nahi aaya"

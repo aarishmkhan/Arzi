@@ -121,6 +121,9 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: .88rem
 .banner.warn { background: var(--amber-bg); border: 1px solid #f4c98a; color: #7c3a06; }
 .banner.err { background: var(--red-bg); border: 1px solid #f3b4b4; color: var(--red); }
 .banner.info { background: #eef6f0; border: 1px solid #cde5d4; color: var(--brand); }
+/* Toasts float above the page, so a message about a button mid-page is seen. */
+.toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(452px, calc(100vw - 28px)); z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.conn { font-size: .85rem; }
 .banner.demo { background: #fff; border: 1px dashed var(--accent); color: var(--accent); font-weight: 600; }
 
 .today { background: var(--brand); color: #fff; border: 0; }

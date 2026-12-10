@@ -11,7 +11,7 @@ import { SAY, UI, ui, pick, spoken, fillText } from './config/strings.js';
 import { LANGUAGES, DEFAULT_LANG, langInfo } from './config/languages.js';
 import { speak, stop, setCloudVoice, prefetch } from './lib/tts.js';
 import { saveCase, newId, getCase, setCurrentId, getCurrentId } from './lib/storage.js';
-import { getHealth, extractFacts } from './lib/api.js';
+import { getHealth, extractFacts, checkConnection, errorText } from './lib/api.js';
 import { setCommandHandler } from './lib/voiceCommands.js';
 import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
 import { Progress, STAGE_OF } from './components/bits.jsx';
@@ -97,14 +97,27 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [maskWarn, setMaskWarn] = useState(false);
   const [langHint, setLangHint] = useState(null); // 'en' | 'hi' when the user seems to speak the other language
+  const [conn, setConn] = useState(null); // start screen connection check: null | 'checking' | result of /api/check
+
+  /** Can Arzi reach its AI services right now? If the voice service can't be reached, use the browser voice. */
+  const recheck = useCallback(async () => {
+    setConn('checking');
+    const r = await checkConnection();
+    setConn(r);
+    if (r?.tts?.keySet) setCloudVoice(!!r.tts.ok);
+    return r;
+  }, []);
 
   useEffect(() => {
     getHealth().then((h) => {
       setHealth(h);
       setCloudVoice(!!h?.tts?.keySet);
-      if (h?.tts?.keySet) for (const l of ['en', 'hd']) prefetch(spoken(SAY.greet, l), langInfo(l).ttsLang, { id: 'greet' });
+      if (h?.stt?.keySet || h?.llm?.keySet || h?.tts?.keySet)
+        recheck().then((r) => {
+          if (r?.tts?.ok) for (const l of ['en', 'hd']) prefetch(spoken(SAY.greet, l), langInfo(l).ttsLang, { id: 'greet' });
+        });
     });
-  }, []);
+  }, [recheck]);
   useEffect(() => {
     try {
       localStorage.setItem('arzi.lang', lang);
@@ -158,9 +171,11 @@ export default function App() {
   const ev = useMemo(() => (c ? evaluate(c.facts, rulesBook, today) : null), [c, today]);
   const info = langInfo(lang);
 
-  const flash = useCallback((msg) => {
+  const toastTimer = useRef(null);
+  const flash = useCallback((msg, ms = 3500) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), ms);
   }, []);
 
   /**
@@ -252,6 +267,7 @@ export default function App() {
     let candidates = [];
     let by = 'parser';
     let shownStory = text;
+    let aiNotice = null;
     if (llmReady) {
       const r = await extractFacts({ text, lang: lang === 'en' ? 'en' : 'hi', today, facts: c.facts });
       if (r && r.facts && !r.error && !r.keyNotSet) {
@@ -262,7 +278,8 @@ export default function App() {
         if (lang === 'hi' && r.storyRoman && /[ऀ-ॿ]/.test(text)) shownStory = r.storyRoman;
         if (r.relativeDates?.length) flash(fillText(pick(UI.exactDate, lang), { phrase: r.relativeDates[0] }));
       } else if (r?.error) {
-        flash(r.message || r.error);
+        // Slow or failed AI: the plain-code reader below fills the cards instead, and the confirm screen says so.
+        aiNotice = errorText(r, 'story');
       }
     }
     const parsed = parseStory(text, today, banksDoc);
@@ -279,12 +296,14 @@ export default function App() {
       facts: { ...prev.facts, ...Object.fromEntries(Object.entries(clean).filter(([, v]) => v != null && v !== '')), storySummary: prev.facts.storySummary || text },
       bankCandidates: candidates,
       extractedBy: by,
+      aiNotice,
     }));
     go('confirm');
   }
 
   /** After the confirm cards: fill default relief, then ask what is still needed (deciding facts first). */
   function confirmed() {
+    if (c.aiNotice) update({ aiNotice: null });
     if (!c.facts.reliefSought) {
       const r = defaultRelief(c.facts, ev);
       if (r) updateFacts({ reliefSought: r });
@@ -395,6 +414,8 @@ export default function App() {
     simulate31,
     onLangHint,
     banksDoc,
+    conn,
+    recheck,
   };
 
   const Screen = (NEEDS_CASE.has(screen) && !c ? null : SCREENS[screen]) || Start;
@@ -448,7 +469,11 @@ export default function App() {
           </div>
         )}
         <Screen ctx={ctx} />
-        {toast && <div className="banner info small">{toast}</div>}
+        {toast && (
+          <div className="banner info small toast" role="status">
+            {toast}
+          </div>
+        )}
       </main>
       <footer className="disclaimer">
         {ui('disclaimer', lang)} · {ui('safety', lang)}
