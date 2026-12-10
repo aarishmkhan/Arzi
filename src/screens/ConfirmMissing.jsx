@@ -109,6 +109,8 @@ export function Confirm({ ctx }) {
         // Plain digits ("1300"), no grouping comma: TTS misread "1,300" inside Hindi.
         fee: String(Math.round(Number(f.lateFee))),
       });
+    // Without the three late-fee facts there is no summary line, but Arzi still asks the question.
+    else say(UI.confirmTitle, {}, { id: 'confirmTitle' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -126,7 +128,7 @@ export function Confirm({ ctx }) {
 
   return (
     <>
-      <h2>{t('confirmTitle')}</h2>
+      {summary ? <h2>{t('confirmTitle')}</h2> : <Spoken id="confirmTitle" as="h2" text={t('confirmTitle')} />}
       {/* The AI was slow or failed, so the plain-code reader filled the cards: ask the user to check them. */}
       {c.aiNotice && (
         <div className="banner warn small" role="alert">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import rulesBook from '../../shared/rules.json';
-import { bankComplaint, ombudsmanComplaint } from '../../shared/templates.js';
+import { bankComplaint, ombudsmanComplaint, documentsFor } from '../../shared/templates.js';
 import { addDays, fmtDate } from '../../shared/dates.js';
 import { evaluate, FIELD_LABELS } from '../../shared/engine.js';
 import { checkField, typedMobile } from '../../shared/numbers.js';
@@ -173,7 +173,13 @@ export function Letter({ ctx }) {
       {!c.facts.complainedToBank && (
         <div className="card stack" style={{ gap: 6 }}>
           <h3>📮 {t('sendHowTitle')}</h3>
-          <div className="small" style={{ whiteSpace: 'pre-line' }}>{fillText(L(UI.sendHowBody), { issuer })}</div>
+          <div className="small" style={{ whiteSpace: 'pre-line' }}>
+            {(() => {
+              const docs = documentsFor(c.facts);
+              const sep = lang === 'en' ? '; ' : ', ';
+              return fillText(L(UI.sendHowBody), { issuer, statement: L(docs.statement), docs: (lang === 'en' ? docs.en : lang === 'hd' ? docs.hd : docs.hi).join(sep) });
+            })()}
+          </div>
         </div>
       )}
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}

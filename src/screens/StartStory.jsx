@@ -6,7 +6,7 @@ import { fillText, pick } from '../config/strings.js';
 import { Spoken } from '../components/bits.jsx';
 import { getCase, getCurrentId } from '../lib/storage.js';
 import { connLines } from '../lib/connection.js';
-import { AUTO_SEND_SECONDS, shouldAutoSend } from '../lib/flow.js';
+import { AUTO_SEND_SECONDS, shouldAutoSend, STORY_NUDGE_MS } from '../lib/flow.js';
 
 function SoundCheck({ t, say }) {
   const [info, setInfo] = useState(null);
@@ -118,17 +118,23 @@ export function Story({ ctx }) {
   const typed = useRef(null);
   const prompted = useRef(false);
 
-  // Silence: after 8 seconds with nothing said or typed, ask again once.
+  // Silence: after 10 seconds with nothing said, typed or tapped, one short nudge.
+  // Not the greeting again: it was just spoken, and hearing it twice sounds like a glitch.
   // (Arzi stays quiet from the mic tap until the transcript is back, so this
   // can't play over a recording or while it's being processed; see holdSpeech in tts.js.)
   useEffect(() => {
+    const touched = () => (prompted.current = true);
+    document.addEventListener('pointerdown', touched, true);
     const id = setTimeout(() => {
       if (!prompted.current && !typed.current?.value) {
         prompted.current = true;
-        say('greet');
+        say('storyNudge');
       }
-    }, 8000);
-    return () => clearTimeout(id);
+    }, STORY_NUDGE_MS);
+    return () => {
+      clearTimeout(id);
+      document.removeEventListener('pointerdown', touched, true);
+    };
   }, [say]);
 
   async function submit(s) {
@@ -188,7 +194,12 @@ export function Story({ ctx }) {
       {netErr && <Spoken id="netErr" as="div" className="banner warn small" text={pick(netErr, lang)} />}
       <label className="field">
         {t('typeInstead')}
-        <textarea ref={typed} value={text} onChange={(e) => (setText(e.target.value), setCountdown(null))} placeholder={t('storyPlaceholder')} />
+        <textarea
+          ref={typed}
+          value={text}
+          onChange={(e) => (setText(e.target.value), setCountdown(null), (prompted.current = true))}
+          placeholder={t('storyPlaceholder')}
+        />
       </label>
       {!text && (
         <button className="linkish small" style={{ alignSelf: 'flex-start' }} onClick={() => setText(DEMO_STORY[lang === 'en' ? 'en' : lang === 'hd' ? 'hd' : 'hi'] || DEMO_STORY.hi)}>

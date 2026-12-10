@@ -1,5 +1,8 @@
 // Small decisions about the path to the verdict, kept as plain functions so they can be tested.
 
+/** Story screen: one short nudge (not the greeting again) after this long with no answer and no tap. */
+export const STORY_NUDGE_MS = 10000;
+
 /** A spoken story is sent on its own after this many seconds, unless the user types, taps the mic or cancels. */
 export const AUTO_SEND_SECONDS = 3;
 

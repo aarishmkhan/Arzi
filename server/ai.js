@@ -162,9 +162,14 @@ export const hasDevanagari = (s) => /[ऀ-ॿ]/.test(s || '');
 
 // Arzi's spoken voice when a key is set (natural Hindi). Without a key the
 // browser's free voice is used instead.
-const TTS_STYLE = {
-  hi: 'Speak in natural Hindi with a warm, calm Indian accent, like a helpful bank officer. Clear and unhurried. Read numbers and dates naturally in Hindi.',
-  en: 'Speak in clear Indian English with a warm, calm tone, like a helpful bank officer. Unhurried.',
+// Pace: every line is a separate request, so the instructions pin ONE steady, moderate tempo
+// (short phrases used to come out rushed, long ones slow). Expression stays: questions rise,
+// key facts get a little weight, so it doesn't sound flat.
+const TTS_PACE =
+  'Keep one steady, moderate speaking pace from the first word to the last, and the same pace on every line, whether the line is short or long: do not rush short phrases or questions, and do not slow down on long sentences. Keep natural expression: let questions rise at the end, give dates and amounts slight emphasis, and pause briefly at commas and full stops.';
+export const TTS_STYLE = {
+  hi: `Speak natural Hindi in a warm, calm Indian voice, like a helpful bank officer. ${TTS_PACE} Read numbers and dates naturally in Hindi.`,
+  en: `Speak clear Indian English in a warm, calm voice, like a helpful bank officer. ${TTS_PACE}`,
 };
 
 export async function synthesizeSpeech(text, lang) {
