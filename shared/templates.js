@@ -4,7 +4,7 @@
 // the user to read (Roman script) and hear (Devanagari, via browser speech).
 
 import { fmtDate } from './dates.js';
-import { money } from './engine.js';
+import { money, complaintTypeOf } from './engine.js';
 
 const CCD = 'RBI (Commercial Banks – Credit Cards and Debit Cards: Issuance and Conduct) Directions, 2025';
 const or = (v, ph) => (v == null || v === '' ? ph : v);
@@ -14,6 +14,43 @@ function feeParts(f) {
   const gst = Number(f.gst) || 0;
   return { fee, gst, total: fee + gst };
 }
+
+/**
+ * Documents that support THIS complaint, in all three modes. A late-fee case needs the
+ * card statement and proof of payment; an account or UPI problem needs the account
+ * statement and the transaction details; anything else, whatever proof the user has.
+ * Used by the "How to send" card and the Ombudsman complaint.
+ * @returns {{ kind: 'late_fee'|'card'|'account', en: string[], hi: string[], hd: string[], statement: {en,hi,hd} }}
+ */
+export function documentsFor(f) {
+  const ref = f.paymentRef ? String(f.paymentRef) : '';
+  const proof = { en: 'any SMS, email or screenshot about it', hi: 'is baare mein koi SMS, email ya screenshot', hd: 'इस बारे में कोई SMS, ईमेल या स्क्रीनशॉट' };
+  if (complaintTypeOf(f).id === 'cc_late_fee')
+    return {
+      kind: 'late_fee',
+      statement: { en: 'card statement', hi: 'card statement', hd: 'कार्ड स्टेटमेंट' },
+      en: ['your card statement showing the due date and the late fee', `proof of payment${ref ? ` (UPI/UTR ${ref})` : ''}`],
+      hi: ['card statement jismein due date aur late fee dikhe', `payment ka saboot${ref ? ` (UPI/UTR ${ref})` : ''}`],
+      hd: ['कार्ड स्टेटमेंट जिसमें ड्यू डेट और लेट फ़ीस दिखे', `पेमेंट का सबूत${ref ? ` (UPI/UTR ${ref})` : ''}`],
+    };
+  if (f.product === 'credit_card')
+    return {
+      kind: 'card',
+      statement: { en: 'card statement', hi: 'card statement', hd: 'कार्ड स्टेटमेंट' },
+      en: ['your card statement showing the charge or transaction', ...(ref ? [`the transaction reference (${ref})`] : []), proof.en],
+      hi: ['card statement jismein yeh charge ya transaction dikhe', ...(ref ? [`transaction reference (${ref})`] : []), proof.hi],
+      hd: ['कार्ड स्टेटमेंट जिसमें यह चार्ज या ट्रांज़ैक्शन दिखे', ...(ref ? [`ट्रांज़ैक्शन रेफ़रेंस (${ref})`] : []), proof.hd],
+    };
+  return {
+    kind: 'account',
+    statement: { en: 'account statement', hi: 'account statement', hd: 'अकाउंट स्टेटमेंट' },
+    en: ['your account statement or passbook page showing the transaction', ...(ref ? [`the transaction reference (UPI/UTR ${ref})`] : []), proof.en],
+    hi: ['account statement ya passbook ka page jismein transaction dikhe', ...(ref ? [`transaction reference (UPI/UTR ${ref})`] : []), proof.hi],
+    hd: ['अकाउंट स्टेटमेंट या पासबुक का पेज जिसमें ट्रांज़ैक्शन दिखे', ...(ref ? [`ट्रांज़ैक्शन रेफ़रेंस (UPI/UTR ${ref})`] : []), proof.hd],
+  };
+}
+
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function defaultRelief(f, ev) {
   const { fee, gst, total } = feeParts(f);
@@ -178,6 +215,7 @@ export function ombudsmanComplaint(f, ev, lang = 'en') {
   const { fee, gst, total } = feeParts(f);
   const dl = Math.max(0, Math.round((Date.parse(f.paymentDate) - Date.parse(f.dueDate)) / 86400000));
   const relief = or(f.reliefSought, defaultRelief(f, ev) || '[Relief sought]');
+  const docs = documentsFor(f);
   const replyLine =
     f.bankReply === 'unsatisfactory'
       ? `The bank replied on ${fmtDate(f.bankReplyDate, 'enLong')}, but the reply did not resolve the complaint.`
@@ -215,8 +253,7 @@ ${ev.lateFeeWrong
    ${relief}
 
 7. Documents to attach
-   - Card statement showing the due date and the charge
-   - Proof of payment${f.paymentRef ? ` (UPI/UTR ${f.paymentRef})` : ''}
+${docs.en.map((d) => `   - ${capFirst(d.replace(/^your /, ''))}`).join('\n')}
    - Copy of my complaint to the bank, with its complaint number
    - The bank's reply, if any
 
@@ -238,7 +275,7 @@ Online bhariye: https://cms.rbi.org.in
 4. Kya hua: ${ev.lateFeeWrong ? `Bill ${fmtDate(f.dueDate, 'hi')} ko due tha, payment ${fmtDate(f.paymentDate, 'hi')} ko kiya (${dl} din baad). ${money(fee)} late fee${gst ? ` aur ${money(gst)} GST` : ''} lagaya gaya.` : or(f.storySummary, '[Kya hua]')}
 5. Niyam: ${ev.lateFeeWrong ? 'RBI Card Directions 2025, para 23(5): late fee sirf teen din se zyada late hone par. Para 85: 30 din mein jawab.' : 'Bank ne 30 din mein samadhan nahi kiya.'}
 6. Maang: ${ev.lateFeeWrong && gst ? `${money(total)} wapas kiya jaaye.` : relief}
-7. Saath mein lagaiye: card statement, payment ka saboot, bank ko ki gayi complaint, bank ka jawab (agar aaya).
+7. Saath mein lagaiye: ${docs.hi.join(', ')}, bank ko ki gayi complaint, bank ka jawab (agar aaya).
 8. Ghoshna: yeh maamla kisi court ya forum mein nahi hai.
 
 Aakhri tareekh: ${fmtDate(t.lastDay, 'hi')}`;
@@ -257,7 +294,7 @@ Aakhri tareekh: ${fmtDate(t.lastDay, 'hi')}`;
 4. क्या हुआ: ${ev.lateFeeWrong ? `बिल ${D(f.dueDate)} को ड्यू था, पेमेंट ${D(f.paymentDate)} को किया (${dl} दिन बाद)। ${money(fee)} लेट फ़ीस${gst ? ` और ${money(gst)} जीएसटी` : ''} लगाई गई।` : or(f.storySummary, '[क्या हुआ]')}
 5. नियम: ${ev.lateFeeWrong ? 'आरबीआई कार्ड डायरेक्शंस 2025, पैरा 23(5): लेट फ़ीस सिर्फ़ तीन दिन से ज़्यादा लेट होने पर। पैरा 85: 30 दिन में जवाब।' : 'बैंक ने 30 दिन में समाधान नहीं किया।'}
 6. माँग: ${ev.lateFeeWrong && gst ? `${money(total)} वापस किए जाएँ।` : relief}
-7. साथ में लगाइए: कार्ड स्टेटमेंट, पेमेंट का सबूत, बैंक को की गई कंप्लेंट, बैंक का जवाब (अगर आया)।
+7. साथ में लगाइए: ${docs.hd.join(', ')}, बैंक को की गई कंप्लेंट, बैंक का जवाब (अगर आया)।
 8. घोषणा: यह मामला किसी कोर्ट या फ़ोरम में नहीं है।
 
 आख़िरी तारीख़: ${D(t.lastDay)}`;

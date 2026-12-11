@@ -24,7 +24,7 @@ let aborter = null;
 // its own hold, so one mic finishing can't release another's.
 const holds = new Set();
 // Server voice health: after a slow or failed line, use the browser voice for a while.
-const FIRST_AUDIO_MS = 5000; // a line whose first audio isn't ready by then is spoken by the browser voice
+const FIRST_AUDIO_MS = 8000; // a line whose first audio isn't ready by then is spoken by the browser voice
 const AUDIO_FETCH_MS = 13000; // give up on one chunk of server audio after this
 const CLOUD_PAUSE_MS = 120000; // after a failure, skip the server voice for 2 minutes
 let cloudPausedUntil = 0;
@@ -227,18 +227,48 @@ export async function speak(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
   return 'ok';
 }
 
-/** Group sentences into chunks the server can voice quickly. */
-export function chunkText(text, max = 600) {
+/**
+ * Group whole sentences into chunks of at most ~max characters. Each chunk is ONE
+ * request to the server voice, so a line is spoken in one breath at one steady pace
+ * (voicing every sentence separately made short phrases like "सही है?" come out
+ * faster or slower than the sentence before them).
+ * @returns {{ text: string, sentences: string[], first: number }[]}  first = index of its first sentence in the line
+ */
+export function chunkSentences(text, max = 600) {
   const out = [];
-  let cur = '';
-  for (const sentence of splitSentences(text)) {
-    if (cur && (cur + ' ' + sentence).length > max) {
+  let cur = null;
+  splitSentences(text).forEach((sentence, i) => {
+    if (cur && (cur.text + ' ' + sentence).length > max) {
       out.push(cur);
-      cur = sentence;
-    } else cur = cur ? cur + ' ' + sentence : sentence;
-  }
+      cur = null;
+    }
+    if (!cur) cur = { text: sentence, sentences: [sentence], first: i };
+    else {
+      cur.text += ' ' + sentence;
+      cur.sentences.push(sentence);
+    }
+  });
   if (cur) out.push(cur);
   return out;
+}
+
+export function chunkText(text, max = 600) {
+  return chunkSentences(text, max).map((c) => c.text);
+}
+
+/**
+ * Which sentence of a chunk is being heard, from how far the audio has played.
+ * One audio file holds several sentences, so this estimates by their length.
+ */
+export function sentenceAt(chunk, fraction) {
+  const lens = chunk.sentences.map((x) => x.length);
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0;
+  for (let k = 0; k < lens.length; k++) {
+    acc += lens[k];
+    if (fraction < acc / total) return chunk.first + k;
+  }
+  return chunk.first + lens.length - 1;
 }
 
 function getBlob(text, lang) {
@@ -278,14 +308,11 @@ async function fetchAudio(text, lang, signal) {
   return URL.createObjectURL(blob);
 }
 
-/** Lines with an id are voiced sentence by sentence (so the screen can follow along); long reads in bigger chunks. */
-const chunksFor = (text, id) => (id ? splitSentences(text) : chunkText(text));
-
-/** Start generating the server voice for a line now, so it plays without delay later. Pass the same id as speak(). */
+/** Start generating the server voice for a line now, so it plays without delay later (same chunks as speak()). */
 export function prefetch(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
   if (!usingCloudVoice() || !rawText) return;
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
-  for (const c of chunksFor(speechText(rawText, bcp47), id)) getBlob(c, lang).catch(() => {});
+  for (const c of chunkText(speechText(rawText, bcp47))) getBlob(c, lang).catch(() => {});
 }
 
 function withLimit(p, ms) {
@@ -298,11 +325,12 @@ function withLimit(p, ms) {
 /** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */
 async function speakCloud(text, bcp47, mine, id) {
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
-  const chunks = chunksFor(text, id);
+  const chunks = chunkSentences(text);
+  const n = chunks.reduce((k, c) => k + c.sentences.length, 0);
   aborter = new AbortController();
   const signal = aborter.signal;
   setSpeaking(true);
-  let next = fetchAudio(chunks[0], lang, signal);
+  let next = fetchAudio(chunks[0].text, lang, signal);
   for (let i = 0; i < chunks.length; i++) {
     let url;
     try {
@@ -321,11 +349,21 @@ async function speakCloud(text, bcp47, mine, id) {
       break;
     }
     if (mine !== gen) return 'ok';
-    next = i + 1 < chunks.length ? fetchAudio(chunks[i + 1], lang, signal) : null;
+    next = i + 1 < chunks.length ? fetchAudio(chunks[i + 1].text, lang, signal) : null;
     next?.catch(() => {});
     const a = new Audio(url);
     audioEl = a;
-    if (id) setCurrent({ id, i, n: chunks.length });
+    if (id) {
+      // Highlight follows the audio: the sentence whose share of the text has been played.
+      const chunk = chunks[i];
+      let shown = chunk.first;
+      setCurrent({ id, i: shown, n });
+      a.ontimeupdate = () => {
+        if (mine !== gen || !(a.duration > 0)) return;
+        const k = sentenceAt(chunk, a.currentTime / a.duration);
+        if (k !== shown) setCurrent({ id, i: (shown = k), n });
+      };
+    }
     try {
       await a.play();
     } catch (e) {

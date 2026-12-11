@@ -108,9 +108,11 @@ export const UI = {
   share: { en: 'Share', hi: 'Share kariye', hd: 'शेयर करिए' },
   sendHowTitle: { en: 'How to send this letter', hi: 'Yeh letter kaise bhejein', hd: 'यह लेटर कैसे भेजें' },
   sendHowBody: {
-    en: "1. Send it to {issuer}'s grievance officer: by email to the grievance address on the bank's website or your card statement, through the bank's online complaint form, or on paper at a branch.\n2. Attach your card statement and proof of payment.\n3. Ask for the complaint number and save it below.\nArzi never sends anything for you.",
-    hi: '1. Ise {issuer} ke grievance officer ko bhejiye: bank ki website ya card statement par diye grievance email par, bank ke online complaint form se, ya branch mein kaagaz par.\n2. Saath mein card statement aur payment ka saboot lagaiye.\n3. Complaint number maangiye aur neeche save kariye.\nArzi aapki taraf se kuch nahi bhejti.',
-    hd: '1. इसे {issuer} के ग्रीवेंस ऑफ़िसर को भेजिए: बैंक की वेबसाइट या कार्ड स्टेटमेंट पर दिए ग्रीवेंस ईमेल पर, बैंक के ऑनलाइन कंप्लेंट फ़ॉर्म से, या ब्रांच में काग़ज़ पर।\n2. साथ में कार्ड स्टेटमेंट और पेमेंट का सबूत लगाइए।\n3. कंप्लेंट नंबर माँगिए और नीचे सेव करिए।\nअर्ज़ी आपकी तरफ़ से कुछ नहीं भेजती।',
+    // {statement} and {docs} depend on the complaint (shared/templates.js documentsFor): a late fee needs the
+    // card statement and proof of payment; an account or UPI problem needs the account statement instead.
+    en: "1. Send it to {issuer}'s grievance officer: by email to the grievance address on the bank's website or your {statement}, through the bank's online complaint form, or on paper at a branch.\n2. Attach what you have: {docs}.\n3. Ask for the complaint number and save it below.\nArzi never sends anything for you.",
+    hi: '1. Ise {issuer} ke grievance officer ko bhejiye: bank ki website ya {statement} par diye grievance email par, bank ke online complaint form se, ya branch mein kaagaz par.\n2. Jo hai woh saath mein lagaiye: {docs}.\n3. Complaint number maangiye aur neeche save kariye.\nArzi aapki taraf se kuch nahi bhejti.',
+    hd: '1. इसे {issuer} के ग्रीवेंस ऑफ़िसर को भेजिए: बैंक की वेबसाइट या {statement} पर दिए ग्रीवेंस ईमेल पर, बैंक के ऑनलाइन कंप्लेंट फ़ॉर्म से, या ब्रांच में काग़ज़ पर।\n2. जो है वह साथ में लगाइए: {docs}।\n3. कंप्लेंट नंबर माँगिए और नीचे सेव करिए।\nअर्ज़ी आपकी तरफ़ से कुछ नहीं भेजती।',
   },
   sentTitle: { en: 'After you send it', hi: 'Bhejne ke baad', hd: 'भेजने के बाद' },
   sentOn: { en: 'Sent', hi: 'Bheja gaya', hd: 'भेजा गया' },
@@ -536,6 +538,12 @@ export const SAY = {
   speakingHindi: UI.speakingHindi,
   switched: UI.switched,
   sendFirst: UI.sendFirst,
+  // Story screen, after 10 s of silence: a short nudge, not the greeting again.
+  storyNudge: {
+    en: 'Tap the mic and tell me what happened, or type it below.',
+    hi: 'Mic dabaa kar bataiye kya hua, ya neeche type kariye.',
+    hd: 'माइक दबा कर बताइए क्या हुआ, या नीचे टाइप करिए।',
+  },
 };
 
 // Microphone labels.
