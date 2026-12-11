@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import rulesBook from '../../shared/rules.json';
 import { bankComplaint, ombudsmanComplaint, documentsFor } from '../../shared/templates.js';
-import { addDays, fmtDate } from '../../shared/dates.js';
+import { fmtDate } from '../../shared/dates.js';
 import { evaluate, FIELD_LABELS } from '../../shared/engine.js';
 import { checkField, typedMobile } from '../../shared/numbers.js';
 import { routeDetails } from '../../shared/route.js';
 import { maskSensitive } from '../../shared/mask.js';
-import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow } from '../components/bits.jsx';
+import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow, Countdown } from '../components/bits.jsx';
+import { caseToday, showCountdown } from '../lib/flow.js';
 import Mic from '../components/Mic.jsx';
-import { Timeline } from './CheckToday.jsx';
+import { Timeline, Reminders } from './CheckToday.jsx';
 import { draftLetter, errorText, unverifiedText } from '../lib/api.js';
 import { listCases, deleteCase } from '../lib/storage.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
@@ -205,6 +206,11 @@ export function Letter({ ctx }) {
           </>
         )}
       </div>
+      {ev.step === 'wait' && (
+        <div className="card">
+          <Reminders ev={ev} ctx={ctx} top={0} />
+        </div>
+      )}
       <button className="btn big accent" onClick={simulate31}>{t('simulate')}</button>
       {ev.step === 'wait' && (
         <button className="btn ghost" onClick={() => go('today')}>
@@ -392,7 +398,7 @@ export function Cases({ ctx }) {
       {list.length === 0 && <p className="muted">{t('noCases')}</p>}
       <div className="stack">
         {list.map((k) => {
-          const e = evaluate(k.facts, rulesBook, addDays(k.baseToday, k.simDays || 0));
+          const e = evaluate(k.facts, rulesBook, caseToday(k));
           const open = e.missingForBank.filter((x) => !(k.skipped || []).includes(x));
           const status = k.stopped ? 'stStopped' : !k.extractedBy || open.length ? 'stNotFinished' : STATUS[e.step] || 'stNotFinished';
           return (
@@ -407,6 +413,7 @@ export function Cases({ ctx }) {
               <div className="small">
                 <span className={`pill ${status === 'stNotFinished' ? 'amber' : status === 'stStopped' ? 'grey' : 'green'}`}>{t(status)}</span>
               </div>
+              {showCountdown(k, e) && <Countdown ev={e} t={t} date={date} />}
               <div className="small muted">
                 {(k.story || '').slice(0, 110)}
                 {(k.story || '').length > 110 ? '…' : ''}

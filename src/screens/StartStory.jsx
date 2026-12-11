@@ -3,7 +3,10 @@ import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
 import { voiceSummary, voicesReady } from '../lib/tts.js';
 import { fillText, pick } from '../config/strings.js';
-import { Spoken } from '../components/bits.jsx';
+import { Spoken, Countdown } from '../components/bits.jsx';
+import rulesBook from '../../shared/rules.json';
+import { evaluate } from '../../shared/engine.js';
+import { caseToday, showCountdown } from '../lib/flow.js';
 import { getCase, getCurrentId } from '../lib/storage.js';
 import { connLines } from '../lib/connection.js';
 import { AUTO_SEND_SECONDS, shouldAutoSend, STORY_NUDGE_MS } from '../lib/flow.js';
@@ -54,13 +57,14 @@ function Connection({ ctx, problems }) {
 }
 
 export function Start({ ctx }) {
-  const { t, health, startNew, startDemo, go, openCase } = ctx;
+  const { t, health, startNew, startDemo, go, openCase, date } = ctx;
   // An unfinished complaint from before a reload: offer to continue it.
   const last = (() => {
     const id = getCurrentId();
     const k = id ? getCase(id) : null;
     return k && !k.demo && k.extractedBy && !k.stopped ? k : null;
   })();
+  const lastEv = last ? evaluate(last.facts, rulesBook, caseToday(last)) : null;
   return (
     <>
       <div className="stack" style={{ marginTop: 6 }}>
@@ -74,6 +78,7 @@ export function Start({ ctx }) {
             {last.facts.issuer || '—'} · {(last.story || '').slice(0, 80)}
             {(last.story || '').length > 80 ? '…' : ''}
           </div>
+          {lastEv && showCountdown(last, lastEv) && <Countdown ev={lastEv} t={t} date={date} />}
           <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => openCase(last)}>
             {t('open')} →
           </button>

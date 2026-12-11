@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onSpeakingChange, isSpeaking, stop, onSpokenChange, currentSpoken, splitSentences } from '../lib/tts.js';
-import { ui, pick, PILLS } from '../config/strings.js';
+import { ui, pick, PILLS, fillText } from '../config/strings.js';
+import { countdown } from '../lib/flow.js';
 
 /** Status label. For the late-fee rule it says whose favour the rule is in. */
 export function StatusPill({ status, lang, check }) {
@@ -122,5 +123,17 @@ export function Spoken({ id, text, as: Tag = 'span', className = '', style }) {
         </span>
       ))}
     </Tag>
+  );
+}
+
+/** "Days left ..." for a case card: the next deadline from the engine's timeline. */
+export function Countdown({ ev, t, date }) {
+  const cd = countdown(ev);
+  if (!cd) return null;
+  const tone = cd.key === 'cdClosed' ? 'grey' : cd.urgent ? 'red' : cd.key === 'cdComplain' ? 'amber' : 'brand';
+  return (
+    <div className={`countdown ${tone}`} data-countdown>
+      ⏳ {fillText(t(cd.key), { n: cd.n, date: cd.date ? date(cd.date, true) : '' })}
+    </div>
   );
 }

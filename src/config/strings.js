@@ -239,6 +239,15 @@ export const UI = {
   switchYes: { en: 'Yes, switch', hi: 'Haan, badliye', hd: 'हाँ, बदलिए' },
   switchNo: { en: 'No', hi: 'Nahi', hd: 'नहीं' },
   resumeAsk: { en: 'Continue your last complaint?', hi: 'Pichhli shikayat jaari rakhein?', hd: 'पिछली शिकायत जारी रखें?' },
+  // countdown on case cards
+  cdComplain: { en: 'Letter to the bank not sent yet', hi: 'Bank ko letter abhi nahi bheja', hd: 'बैंक को लेटर अभी नहीं भेजा' },
+  cdWait: { en: 'Days left for the bank to reply: {n} (by {date})', hi: 'Bank ke jawab ke liye {n} din baaki ({date} tak)', hd: 'बैंक के जवाब के लिए {n} दिन बाक़ी ({date} तक)' },
+  cdOmb: { en: 'Days left to complain to RBI: {n} (last day {date})', hi: 'RBI shikayat ke liye {n} din baaki (aakhri din {date})', hd: 'RBI शिकायत के लिए {n} दिन बाक़ी (आख़िरी दिन {date})' },
+  cdClosed: { en: 'The last day to complain to RBI was {date}', hi: 'RBI shikayat ka aakhri din {date} tha', hd: 'RBI शिकायत का आख़िरी दिन {date} था' },
+  // calendar reminders
+  remindBtn: { en: 'Add reminders to my calendar', hi: 'Calendar mein reminder daaliye', hd: 'कैलेंडर में रिमाइंडर डालिए' },
+  remindOn: { en: 'Reminders on: {dates}. The file is saved on your phone; Arzi keeps nothing.', hi: 'Reminder: {dates}. File aapke phone par save hogi; Arzi kuch nahi rakhti.', hd: 'रिमाइंडर: {dates}। फ़ाइल आपके फ़ोन पर सेव होगी; अर्ज़ी कुछ नहीं रखती।' },
+  remindSaved: { en: 'Reminder file saved. Open it to add the dates to your calendar.', hi: 'Reminder file save ho gayi. Calendar mein tareekhein daalne ke liye ise kholiye.', hd: 'रिमाइंडर फ़ाइल सेव हो गई। कैलेंडर में तारीख़ें डालने के लिए इसे खोलिए।' },
   // progress stages
   stageStory: { en: 'Your story', hi: 'Aapki baat', hd: 'आपकी बात' },
   stageCheck: { en: 'Rule check', hi: 'Niyam ki jaanch', hd: 'नियम की जाँच' },
