@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StatusPill, SpeakButton, Spoken, useSpokenNow } from '../components/bits.jsx';
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
+import { reminderEvents, buildICS, REMINDER_TEXT } from '../../shared/reminders.js';
 
 const ORDER = { red: 0, amber: 1, green: 2, grey: 3 };
 
@@ -119,6 +120,37 @@ export function Timeline({ ev, ctx }) {
           );
         })}
       </ul>
+      <Reminders ev={ev} ctx={ctx} />
+    </div>
+  );
+}
+
+/** Save the case's deadlines as a calendar file (.ics). Made in the browser; nothing is sent anywhere. */
+export function Reminders({ ev, ctx, top = 12 }) {
+  const { t, lang, c, date, flash } = ctx;
+  const events = reminderEvents(ev, { issuer: c?.facts?.issuer, lang });
+  if (!c || events.length === 0) return null;
+  const save = () => {
+    const ics = buildICS(events, { caseId: c.id });
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'arzi-reminders.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    flash?.(t('remindSaved'), 5000);
+  };
+  return (
+    <div className="stack" style={{ gap: 6, marginTop: top }}>
+      <button className="btn secondary" data-reminders onClick={save}>
+        📅 {t('remindBtn')}
+      </button>
+      <div className="small muted">
+        {fillText(t('remindOn'), { dates: events.map((e) => date(e.date, true)).join(', ') })}
+        {ev.timeline.planned ? ` ${fillText(pick(REMINDER_TEXT.planned, lang), { date: date(ev.timeline.complaintDate, true) })}` : ''}
+      </div>
     </div>
   );
 }

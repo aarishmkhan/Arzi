@@ -1,4 +1,5 @@
 // Small decisions about the path to the verdict, kept as plain functions so they can be tested.
+import { addDays, isISODate, todayISO } from '../../shared/dates.js';
 
 /** Story screen: one short nudge (not the greeting again) after this long with no answer and no tap. */
 export const STORY_NUDGE_MS = 10000;
@@ -27,4 +28,40 @@ export function verdictLook(ev) {
   const rule = ev?.results?.find((r) => r.check === 'lateFee') || null;
   const status = rule?.status || (ev?.verdict === 'wrong' ? 'red' : ev?.verdict === 'allowed' ? 'green' : 'amber');
   return { status, rule };
+}
+
+/**
+ * The date a case is evaluated on. The demo stays pinned (plus any simulated days).
+ * A real case follows the calendar, so its countdown goes down day by day when
+ * it is reopened; a simulated jump ahead still wins until the calendar catches up.
+ */
+export function caseToday(c, now = new Date()) {
+  const sim = addDays(c.baseToday, c.simDays || 0);
+  if (c.demo) return sim;
+  const real = todayISO(now);
+  return real > sim ? real : sim;
+}
+
+/**
+ * One countdown line for a case card: which deadline is next and how many days are left.
+ * Returns { key, n, date } for strings.js (cdComplain, cdWait, cdOmb, cdClosed), or null.
+ */
+export function countdown(ev) {
+  if (!ev) return null;
+  const tl = ev.timeline;
+  if (ev.step === 'complain') return { key: 'cdComplain', n: null, date: null };
+  if (ev.step === 'wait') return { key: 'cdWait', n: tl.daysToDeadline, date: tl.deadline, urgent: false };
+  if (ev.step === 'ombudsman') return { key: 'cdOmb', n: tl.daysLeft, date: tl.lastDay, urgent: tl.daysLeft <= 7 };
+  if (ev.step === 'closed') return { key: 'cdClosed', n: null, date: tl.lastDay };
+  return null;
+}
+
+/**
+ * Show a countdown on a case card only when its dates are real: every detail for the
+ * bank letter is in, or the letter is marked sent with a date (the 30 days are running).
+ */
+export function showCountdown(k, ev) {
+  if (!k || !ev || k.stopped || !k.extractedBy) return false;
+  const open = ev.missingForBank.filter((x) => !(k.skipped || []).includes(x));
+  return open.length === 0 || (k.facts.complainedToBank === true && isISODate(k.facts.bankComplaintDate));
 }

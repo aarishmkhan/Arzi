@@ -161,3 +161,9 @@ textarea.letter-edit { min-height: 320px; font-family: ui-monospace, SFMono-Regu
 .speaking { background: #fde68a; border-radius: 4px; box-shadow: 0 0 0 2px #fde68a; transition: background .15s; }
 .spoken-line { margin: 0; }
 .card.speaking-block, .speaking-block { box-shadow: 0 0 0 3px #fde68a; }
+
+/* Days-left countdown on case cards */
+.countdown { font-weight: 800; font-size: .95rem; padding: 6px 10px; border-radius: 10px; background: var(--green-bg); color: var(--brand); align-self: flex-start; }
+.countdown.red { background: var(--red-bg); color: var(--red); }
+.countdown.amber { background: var(--amber-bg); color: var(--amber); }
+.countdown.grey { background: var(--grey-bg); color: var(--grey); }

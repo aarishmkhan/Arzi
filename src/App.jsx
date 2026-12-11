@@ -15,7 +15,7 @@ import { getHealth, extractFacts, checkConnection, errorText } from './lib/api.j
 import { setCommandHandler } from './lib/voiceCommands.js';
 import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
 import { Progress, STAGE_OF } from './components/bits.jsx';
-import { verdictFirst } from './lib/flow.js';
+import { verdictFirst, caseToday } from './lib/flow.js';
 
 export const EMPTY_FACTS = {
   product: 'credit_card',
@@ -168,7 +168,7 @@ export default function App() {
 
   const sttReady = !!health?.stt?.keySet;
   const llmReady = !!health?.llm?.keySet;
-  const today = c ? addDays(c.baseToday, c.simDays || 0) : todayISO();
+  const today = c ? caseToday(c) : todayISO();
   const ev = useMemo(() => (c ? evaluate(c.facts, rulesBook, today) : null), [c, today]);
   const info = langInfo(lang);
 
@@ -251,7 +251,7 @@ export default function App() {
   function openCase(saved) {
     setMaskWarn(false);
     setC(saved);
-    const e = evaluate(saved.facts, rulesBook, addDays(saved.baseToday, saved.simDays || 0));
+    const e = evaluate(saved.facts, rulesBook, caseToday(saved));
     const fallback = e.step === 'ombudsman' || e.step === 'wait' ? 'omb' : saved.extractedBy ? 'check' : 'story';
     go(saved.screen && NEEDS_CASE.has(saved.screen) ? saved.screen : fallback);
   }
