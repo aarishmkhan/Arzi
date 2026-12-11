@@ -37,7 +37,14 @@ export const FIELD_LABELS = {
   bankComplaintDate: { en: 'Bank complaint date', hi: 'Bank ko complaint ki tareekh', hd: 'बैंक को कंप्लेंट की तारीख़' },
   bankReply: { en: "the bank's reply", hi: 'bank ka jawab', hd: 'बैंक का जवाब' },
   reliefSought: { en: 'What you want the bank to do', hi: 'Aap bank se kya chahte hain', hd: 'आप बैंक से क्या चाहते हैं' },
+  txnChannel: { en: 'type of payment', hi: 'payment ka prakaar', hd: 'पेमेंट का प्रकार' },
+  txnAmount: { en: 'amount debited', hi: 'kati hui rakam', hd: 'कटी हुई रक़म' },
+  moneyBack: { en: 'whether the money came back', hi: 'paise wapas aaye ya nahi', hd: 'पैसे वापस आए या नहीं' },
+  reversalDate: { en: 'date the money came back', hi: 'paise wapas aane ki tareekh', hd: 'पैसे वापस आने की तारीख़' },
 };
+
+/** Failed transactions: which payment channel, as in the RBI circular's Annex rows. */
+export const TXN_CHANNELS = ['upi_transfer', 'upi_merchant', 'atm', 'card_pos', 'card_online', 'imps'];
 
 const blank = (v) => v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));
 
@@ -77,6 +84,27 @@ export const COMPLAINT_TYPES = [
     },
   },
   {
+    // RBI TAT circular (20 Sep 2019): a failed transaction must be reversed within T + 1 or T + 5 days,
+    // and the bank pays ₹100 for every day of delay after that.
+    id: 'failed_txn',
+    label: { en: 'Failed UPI, card or ATM transaction', hi: 'UPI, card ya ATM transaction fail', hd: 'UPI, कार्ड या एटीएम ट्रांज़ैक्शन फ़ेल' },
+    applies: (f) => f.complaintKind === 'failed_txn' || TXN_CHANNELS.includes(f.txnChannel),
+    decisive: (f) => {
+      const need = [];
+      if (!TXN_CHANNELS.includes(f.txnChannel)) need.push('txnChannel');
+      if (blank(f.paymentDate)) need.push('paymentDate');
+      if (!(Number(f.txnAmount) > 0)) need.push('txnAmount');
+      if (f.moneyBack == null) need.push('moneyBack');
+      else if (f.moneyBack === true && blank(f.reversalDate)) need.push('reversalDate');
+      return need;
+    },
+    verdict: (results) => {
+      const r = results.find((x) => x.check === 'failedTxn');
+      if (!r) return 'unassessed';
+      return r.status === 'red' ? 'wrong' : r.status === 'green' ? 'allowed' : r.status === 'amber' && r.outcome === 'amber' ? 'early' : 'unknown';
+    },
+  },
+  {
     id: 'general',
     label: { en: 'Other bank or card complaint', hi: 'Bank ya card ki koi aur shikayat', hd: 'बैंक या कार्ड की कोई और शिकायत' },
     applies: () => true,
@@ -84,6 +112,22 @@ export const COMPLAINT_TYPES = [
     verdict: () => 'unassessed',
   },
 ];
+
+/**
+ * The failed-transaction check, in plain code. T = the transaction date; the bank must
+ * reverse by T + tatDays; after that it owes comp_per_day for each day, until the money
+ * comes back (or until today, if it hasn't).
+ */
+export function failedTxnFacts(f, rule, today) {
+  if (!rule || !isISODate(f.paymentDate)) return { known: false };
+  const due = addDays(f.paymentDate, rule.tat_days);
+  const back = f.moneyBack === true && isISODate(f.reversalDate) ? f.reversalDate : null;
+  if (f.moneyBack == null || (f.moneyBack === true && !back)) return { known: false, due };
+  const end = back || today;
+  const late = Math.max(0, diffDays(due, end));
+  const perDay = rule.comp_per_day;
+  return { known: true, due, back, late, perDay, compensation: late * perDay, tatDays: rule.tat_days };
+}
 
 export function complaintTypeOf(f) {
   return COMPLAINT_TYPES.find((t) => t.applies(f));
@@ -187,16 +231,23 @@ function lateFeeFacts(f) {
  */
 export function evaluate(f, book, today) {
   const rules = book.rules;
-  const eventDate = isISODate(f.dueDate) ? f.dueDate : today;
+  const type = complaintTypeOf(f);
+  const isFailedTxn = type.id === 'failed_txn';
+  // The date that decides which version of a rule applies: the due date of a card bill, the day of a failed transaction.
+  const eventDate = isFailedTxn ? (isISODate(f.paymentDate) ? f.paymentDate : today) : isISODate(f.dueDate) ? f.dueDate : today;
   const issuer = f.issuer || 'the card issuer';
 
   const windowRule = ruleFor(rules, 'ombudsmanWindow', today);
   const windowDays = windowRule?.window_days || 90;
   const t = computeTimeline(f, today, windowDays);
   const reason = nonMaintainableReason(f);
-  const missingOmb = missingForOmbudsman(f);
+  let missingOmb = missingForOmbudsman(f);
   const lf = lateFeeFacts(f);
   const feeTotal = (Number(f.lateFee) || 0) + (Number(f.gst) || 0);
+  const txnRule = isFailedTxn ? rules.find((r) => r.check === 'failedTxn' && r.channel === f.txnChannel && inEffect(eventDate, r.effective_from, r.effective_to)) : null;
+  const ft = failedTxnFacts(f, txnRule, today);
+  // A failed transaction's request comes from the rule (money back + ₹100 a day), written live into each letter.
+  if (ft.known) missingOmb = missingOmb.filter((k) => k !== 'reliefSought');
 
   const base = {
     issuer,
@@ -221,6 +272,12 @@ export function evaluate(f, book, today) {
       lastDay: fmtDate(t.lastDay, s),
       missing: missingOmb.map((k) => FIELD_LABELS[k]?.[labelLang(lang)] || k).join(', '),
       reason: reason ? reason[labelLang(lang)] : '',
+      amount: money(f.txnAmount),
+      ftDue: ft.due ? fmtDate(ft.due, s) : '—',
+      ftBack: ft.back ? fmtDate(ft.back, s) : '—',
+      ftLate: ft.late ?? '—',
+      ftComp: ft.known ? money(ft.compensation) : '—',
+      tat: txnRule ? `T + ${txnRule.tat_days} ${lang === 'en' ? (txnRule.tat_days === 1 ? 'day' : 'days') : lang === 'hi_deva' ? 'दिन' : 'din'}` : '—',
     };
   };
 
@@ -230,6 +287,7 @@ export function evaluate(f, book, today) {
 
   for (const rule of rules) {
     if (rule.scope === 'credit_card' && f.product !== 'credit_card') continue;
+    if (rule.scope === 'failed_txn' && (!isFailedTxn || rule.channel !== f.txnChannel)) continue;
     const onDate = rule.applies_on === 'event' ? eventDate : today;
     if (!inEffect(onDate, rule.effective_from, rule.effective_to)) {
       superseded.push({ rule, onDate });
@@ -249,6 +307,11 @@ export function evaluate(f, book, today) {
       case 'minimumDue':
         if (!lf.applicable) continue;
         status = lf.paidEnough === true ? 'green' : lf.paidEnough === false ? 'red' : 'amber';
+        break;
+      case 'failedTxn':
+        if (!ft.known) status = 'amber';
+        else if (ft.late > 0) status = 'red';
+        else status = ft.back ? 'green' : 'amber';
         break;
       case 'bankFirst':
         status = t.complained ? 'green' : 'amber';
@@ -270,8 +333,11 @@ export function evaluate(f, book, today) {
         continue;
     }
     // A "you paid at least the minimum" answer gives no rupee amount to quote.
-    const outKey = rule.check === 'minimumDue' && status === 'green' && blank(f.paidAmount) && rule.outcomes?.green_noamount ? 'green_noamount' : status;
-    const out = rule.outcomes?.[outKey] || {};
+    let outKey = rule.check === 'minimumDue' && status === 'green' && blank(f.paidAmount) && rule.outcomes?.green_noamount ? 'green_noamount' : status;
+    // Failed transaction: "not late yet" and "facts missing" are both amber; money back late is its own message.
+    if (rule.check === 'failedTxn') outKey = !ft.known ? 'need' : status === 'red' && ft.back ? 'red_back' : status;
+    const outcomes = typeof rule.outcomes === 'string' ? book.outcome_sets?.[rule.outcomes] : rule.outcomes;
+    const out = outcomes?.[outKey] || {};
     results.push({
       id: rule.id,
       check: rule.check,
@@ -282,6 +348,7 @@ export function evaluate(f, book, today) {
       source: book.sources[rule.source],
       effective_from: rule.effective_from,
       effective_to: rule.effective_to,
+      outcome: outKey,
       message: (() => {
         const hiDeva = fill(out.hi_deva, varsFor('hi_deva'));
         return { en: fill(out.en, varsFor('en')), hi: fill(out.hi, varsFor('hi')), hi_deva: hiDeva, hd: hiDeva };
@@ -300,7 +367,6 @@ export function evaluate(f, book, today) {
 
   const lateFeeWrong = results.some((r) => r.check === 'lateFee' && r.status === 'red');
   // Early verdict, from the user's side (see COMPLAINT_TYPES).
-  const type = complaintTypeOf(f);
   const decisiveMissing = type.decisive(f);
   const verdict = decisiveMissing.length ? 'unknown' : type.verdict(results);
 
@@ -317,6 +383,7 @@ export function evaluate(f, book, today) {
     daysLate: lf.daysLate,
     paidEnough: lf.paidEnough,
     feeTotal,
+    failedTxn: isFailedTxn ? { ...ft, channel: f.txnChannel, ruleId: txnRule?.id || null } : null,
     missingForBank: missingForBank(f),
     missingForOmbudsman: missingOmb,
     nonMaintainable: reason,

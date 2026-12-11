@@ -227,6 +227,7 @@ export function checkField(key, input, { today } = {}) {
     case 'gst':
     case 'billAmount':
     case 'paidAmount':
+    case 'txnAmount':
     case 'minDue': {
       const cleaned = s.replace(/rs\.?|rupees?|rupaye|rupaiye|रुपये|रुपए|inr/giu, ' ');
       const plain = Number(cleaned.replace(/[₹,\s]/g, ''));
@@ -237,6 +238,7 @@ export function checkField(key, input, { today } = {}) {
     case 'paymentDate':
     case 'bankComplaintDate':
     case 'bankReplyDate':
+    case 'reversalDate':
       if (today && s > today) return { ok: false, error: MSG.futureDate() };
       return { ok: true, value: s };
     default:

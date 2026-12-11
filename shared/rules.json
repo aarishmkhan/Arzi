@@ -1,6 +1,6 @@
 {
   "version": "2026-11-30",
-  "note": "Each rule is checked by plain code (shared/engine.js) keyed on `check`. The LLM never decides whether a rule passes. `applies_on` says which date decides whether the rule is in force: `event` = the date the charge/transaction happened, `today` = the date the user acts.",
+  "note": "Each rule is checked by plain code (shared/engine.js) keyed on `check`. The LLM never decides whether a rule passes. `applies_on` says which date decides whether the rule is in force: `event` = the date the charge/transaction happened, `today` = the date the user acts. Failed transactions (TAT2019): verified by the owner on 12 Dec 2026 against the circular PDF (Annex, Sl. no. 1(a), 2(b), 2(c), 3(a), 4(a), 4(b)); still in force (the 27 Nov 2026 ATM/PoS Directions, para 9(b), refer to it). T = the day of the transaction, a calendar date. Compensation is paid suo moto (para 5).",
   "sources": {
     "IOS2026": {
       "name": "RBI Integrated Ombudsman Scheme, 2026",
@@ -21,6 +21,11 @@
       "name": "Amendment of 27 Apr 2026 to the RBI Card Directions 2025 (re-issues para 23(5), same substance, from 1 Apr 2027)",
       "short": "RBI Card Directions 2025, amended 27 Apr 2026",
       "url": "https://rbi.org.in/ScriptS/BS_ViewMasDirections.aspx?id=13155"
+    },
+    "TAT2019": {
+      "name": "RBI circular on Turn Around Time (TAT) and customer compensation for failed transactions, DPSS.CO.PD No.629/02.01.014/2019-20, dated 20 Sep 2019",
+      "short": "RBI failed-transaction TAT circular, 20 Sep 2019",
+      "url": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11693"
     }
   },
   "rules": [
@@ -127,6 +132,126 @@
           "hi_deva": "आपने मिनिमम अमाउंट ड्यू से कम भरा, इसलिए अकाउंट ड्यू डेट से पास्ट ड्यू माना जाएगा।"
         }
       }
+    },
+    {
+      "id": "TAT19-4A-UPI-TRANSFER",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "upi_transfer",
+      "tat_days": 1,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 4(a)",
+      "title": { "en": "Failed UPI transfer: money back by the next day", "hi": "UPI transfer fail: agle din tak paise wapas", "hd": "UPI ट्रांसफ़र फ़ेल: अगले दिन तक पैसे वापस" },
+      "text": {
+        "en": "If a UPI transfer debits your account but the receiver's account is not credited, the money must be reversed to you by T + 1 day (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar UPI transfer mein aapke account se paise kat gaye par paane wale ke account mein nahi pahunche, to paise T + 1 din tak (T yaani transaction ka din) wapas aane chahiye. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर UPI ट्रांसफ़र में आपके अकाउंट से पैसे कट गए पर पाने वाले के अकाउंट में नहीं पहुँचे, तो पैसे T + 1 दिन तक (T यानी ट्रांज़ैक्शन का दिन) वापस आने चाहिए। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
+    },
+    {
+      "id": "TAT19-4B-UPI-MERCHANT",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "upi_merchant",
+      "tat_days": 5,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 4(b)",
+      "title": { "en": "Failed UPI payment to a shop: money back in 5 days", "hi": "Dukaan ko UPI payment fail: 5 din mein paise wapas", "hd": "दुकान को UPI पेमेंट फ़ेल: 5 दिन में पैसे वापस" },
+      "text": {
+        "en": "If a UPI payment to a shop or merchant debits your account but the merchant does not get the confirmation, the money must be reversed to you within T + 5 days (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar dukaan ya merchant ko UPI payment mein aapke account se paise kat gaye par merchant ko confirmation nahi mila, to paise T + 5 din ke andar (T yaani transaction ka din) wapas aane chahiye. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर दुकान या मर्चेंट को UPI पेमेंट में आपके अकाउंट से पैसे कट गए पर मर्चेंट को कन्फ़र्मेशन नहीं मिला, तो पैसे T + 5 दिन के अंदर (T यानी ट्रांज़ैक्शन का दिन) वापस आने चाहिए। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
+    },
+    {
+      "id": "TAT19-1A-ATM",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "atm",
+      "tat_days": 5,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 1(a)",
+      "title": { "en": "ATM cash not given: money back in 5 days", "hi": "ATM se cash nahi nikla: 5 din mein paise wapas", "hd": "एटीएम से कैश नहीं निकला: 5 दिन में पैसे वापस" },
+      "text": {
+        "en": "If an ATM (including a micro-ATM) debits your account but does not give the cash, the bank must reverse it on its own within T + 5 days (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar ATM (micro-ATM bhi) ne aapke account se paise kaat liye par cash nahi diya, to bank ko khud T + 5 din ke andar (T yaani transaction ka din) paise wapas karne hote hain. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर एटीएम (माइक्रो-एटीएम भी) ने आपके अकाउंट से पैसे काट लिए पर कैश नहीं दिया, तो बैंक को ख़ुद T + 5 दिन के अंदर (T यानी ट्रांज़ैक्शन का दिन) पैसे वापस करने होते हैं। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
+    },
+    {
+      "id": "TAT19-2B-CARD-POS",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "card_pos",
+      "tat_days": 5,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 2(b)",
+      "title": { "en": "Failed card payment at a shop machine: money back in 5 days", "hi": "Dukaan ki machine par card payment fail: 5 din mein paise wapas", "hd": "दुकान की मशीन पर कार्ड पेमेंट फ़ेल: 5 दिन में पैसे वापस" },
+      "text": {
+        "en": "If a card payment at a shop's machine (PoS, including cash at PoS) debits your account but no charge slip is generated, the money must be reversed to you within T + 5 days (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar dukaan ki machine (PoS) par card payment mein aapke account se paise kat gaye par charge slip nahi bani, to paise T + 5 din ke andar (T yaani transaction ka din) wapas aane chahiye. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर दुकान की मशीन (PoS) पर कार्ड पेमेंट में आपके अकाउंट से पैसे कट गए पर चार्ज स्लिप नहीं बनी, तो पैसे T + 5 दिन के अंदर (T यानी ट्रांज़ैक्शन का दिन) वापस आने चाहिए। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
+    },
+    {
+      "id": "TAT19-2C-CARD-ONLINE",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "card_online",
+      "tat_days": 5,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 2(c)",
+      "title": { "en": "Failed online card payment: money back in 5 days", "hi": "Online card payment fail: 5 din mein paise wapas", "hd": "ऑनलाइन कार्ड पेमेंट फ़ेल: 5 दिन में पैसे वापस" },
+      "text": {
+        "en": "If an online card payment (card not present, e-commerce) debits your account but the merchant's system does not get the confirmation, the money must be reversed to you within T + 5 days (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar online card payment mein aapke account se paise kat gaye par merchant ke system ko confirmation nahi mila, to paise T + 5 din ke andar (T yaani transaction ka din) wapas aane chahiye. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर ऑनलाइन कार्ड पेमेंट में आपके अकाउंट से पैसे कट गए पर मर्चेंट के सिस्टम को कन्फ़र्मेशन नहीं मिला, तो पैसे T + 5 दिन के अंदर (T यानी ट्रांज़ैक्शन का दिन) वापस आने चाहिए। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
+    },
+    {
+      "id": "TAT19-3A-IMPS",
+      "check": "failedTxn",
+      "scope": "failed_txn",
+      "channel": "imps",
+      "tat_days": 1,
+      "comp_per_day": 100,
+      "applies_on": "event",
+      "effective_from": "2019-10-15",
+      "effective_to": null,
+      "source": "TAT2019",
+      "para": "Annex, Sl. no. 3(a)",
+      "title": { "en": "Failed IMPS transfer: money back by the next day", "hi": "IMPS transfer fail: agle din tak paise wapas", "hd": "IMPS ट्रांसफ़र फ़ेल: अगले दिन तक पैसे वापस" },
+      "text": {
+        "en": "If an IMPS transfer debits your account but the receiver's account is not credited, the money must be reversed to you by T + 1 day (T is the day of the transaction). After that, ₹100 is payable to you for every day of delay. The bank must pay this compensation on its own, without waiting for a complaint (para 5).",
+        "hi": "Agar IMPS transfer mein aapke account se paise kat gaye par paane wale ke account mein nahi pahunche, to paise T + 1 din tak (T yaani transaction ka din) wapas aane chahiye. Uske baad har din ki deri ke liye aapko ₹100 milne chahiye. Bank ko yeh muavza khud dena hota hai, complaint ka intezaar kiye bina (para 5).",
+        "hi_deva": "अगर IMPS ट्रांसफ़र में आपके अकाउंट से पैसे कट गए पर पाने वाले के अकाउंट में नहीं पहुँचे, तो पैसे T + 1 दिन तक (T यानी ट्रांज़ैक्शन का दिन) वापस आने चाहिए। उसके बाद हर दिन की देरी के लिए आपको ₹100 मिलने चाहिए। बैंक को यह मुआवज़ा ख़ुद देना होता है, कंप्लेंट का इंतज़ार किए बिना (पैरा 5)।"
+      },
+      "outcomes": "FAILED_TXN"
     },
     {
       "id": "IOS26-BANK-FIRST",
@@ -329,5 +454,34 @@
         }
       }
     }
-  ]
+  ],
+  "outcome_sets": {
+    "FAILED_TXN": {
+      "red": {
+        "en": "Your {amount} should have come back by {ftDue} ({tat}). It has not, so the bank is {ftLate} day(s) late and owes you ₹100 a day: {ftComp} so far, on top of your {amount}.",
+        "hi": "Aapke {amount} {ftDue} tak ({tat}) wapas aane chahiye the. Abhi tak nahi aaye, to bank {ftLate} din late hai, aur use aapko har din ke ₹100 dene hain: ab tak {ftComp}, aapke {amount} ke alawa.",
+        "hi_deva": "आपके {amount} {ftDue} तक ({tat}) वापस आने चाहिए थे। अभी तक नहीं आए, तो बैंक {ftLate} दिन लेट है, और उसे आपको हर दिन के ₹100 देने हैं: अब तक {ftComp}, आपके {amount} के अलावा।"
+      },
+      "red_back": {
+        "en": "Your {amount} came back on {ftBack}, {ftLate} day(s) after the deadline of {ftDue} ({tat}). The bank owes you ₹100 for each day of delay: {ftComp}.",
+        "hi": "Aapke {amount} {ftBack} ko wapas aaye, {ftDue} ki aakhri tareekh ({tat}) ke {ftLate} din baad. Bank ko aapko deri ke har din ke ₹100 dene hain: {ftComp}.",
+        "hi_deva": "आपके {amount} {ftBack} को वापस आए, {ftDue} की आख़िरी तारीख़ ({tat}) के {ftLate} दिन बाद। बैंक को आपको देरी के हर दिन के ₹100 देने हैं: {ftComp}।"
+      },
+      "amber": {
+        "en": "The bank has until {ftDue} ({tat}) to return your {amount}, so it is not late yet. If the money is not back by then, the bank owes you ₹100 for every day after that.",
+        "hi": "Bank ke paas aapke {amount} wapas karne ke liye {ftDue} ({tat}) tak ka samay hai, to abhi late nahi hai. Tab tak paise na aaye, to uske baad har din ke ₹100 bank ko aapko dene honge.",
+        "hi_deva": "बैंक के पास आपके {amount} वापस करने के लिए {ftDue} ({tat}) तक का समय है, तो अभी लेट नहीं है। तब तक पैसे न आए, तो उसके बाद हर दिन के ₹100 बैंक को आपको देने होंगे।"
+      },
+      "green": {
+        "en": "Your {amount} came back on {ftBack}, within the time limit ({ftDue}, {tat}). No compensation is due.",
+        "hi": "Aapke {amount} {ftBack} ko wapas aa gaye, samay seema ({ftDue}, {tat}) ke andar. Koi muavza nahi banta.",
+        "hi_deva": "आपके {amount} {ftBack} को वापस आ गए, समय सीमा ({ftDue}, {tat}) के अंदर। कोई मुआवज़ा नहीं बनता।"
+      },
+      "need": {
+        "en": "To check this we need the type of payment, the date the money left your account, the amount and whether it has come back.",
+        "hi": "Ise check karne ke liye payment ka prakaar, paise katne ki tareekh, rakam aur kya paise wapas aaye, yeh chahiye.",
+        "hi_deva": "इसे चेक करने के लिए पेमेंट का प्रकार, पैसे कटने की तारीख़, रक़म और क्या पैसे वापस आए, यह चाहिए।"
+      }
+    }
+  }
 }

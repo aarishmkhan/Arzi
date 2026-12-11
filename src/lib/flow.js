@@ -17,7 +17,7 @@ export function shouldAutoSend(text) {
  * that judges it, its deciding facts are all known, and the user hasn't seen it yet.
  */
 export function verdictFirst(c, ev) {
-  return !!(c && ev && !c.verdictSeen && ev.decisiveMissing.length === 0 && (ev.verdict === 'wrong' || ev.verdict === 'allowed'));
+  return !!(c && ev && !c.verdictSeen && ev.decisiveMissing.length === 0 && ['wrong', 'allowed', 'early'].includes(ev.verdict));
 }
 
 /**
@@ -25,7 +25,7 @@ export function verdictFirst(c, ev) {
  * on the rule check, so the judge sees one signal ("In your favour", red) throughout.
  */
 export function verdictLook(ev) {
-  const rule = ev?.results?.find((r) => r.check === 'lateFee') || null;
+  const rule = ev?.results?.find((r) => r.check === 'lateFee' || r.check === 'failedTxn') || null;
   const status = rule?.status || (ev?.verdict === 'wrong' ? 'red' : ev?.verdict === 'allowed' ? 'green' : 'amber');
   return { status, rule };
 }
@@ -64,4 +64,16 @@ export function showCountdown(k, ev) {
   if (!k || !ev || k.stopped || !k.extractedBy) return false;
   const open = ev.missingForBank.filter((x) => !(k.skipped || []).includes(x));
   return open.length === 0 || (k.facts.complainedToBank === true && isISODate(k.facts.bankComplaintDate));
+}
+
+/** A spoken answer to a choice question: an option's own words, or its `match` words. */
+export function pickOption(q, text) {
+  const lower = String(text || '').toLowerCase();
+  return (
+    q.options.find((o) => [o.en, o.hi, o.hd].some((s) => lower.includes(String(s).toLowerCase()))) ||
+    (q.matchOrder || q.options.map((o) => o.value))
+      .map((v) => q.options.find((o) => o.value === v))
+      .find((o) => o?.match && new RegExp(`(?<![\\p{L}\\p{M}])(${o.match})`, 'iu').test(lower)) ||
+    null
+  );
 }

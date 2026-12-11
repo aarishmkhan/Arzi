@@ -153,6 +153,15 @@ export function parseStory(text, today, banksDoc) {
   // What the complaint is about, from its words (an amount may be missing or misheard).
   if (/(late ?fee|late ?charge|late payment (fee|charge)|penalty|jurmana|lait fee|लेट ?फ़ीस|लेट ?फीस|जुर्माना|पेनल्टी)/i.test(t)) facts.complaintKind = 'late_fee';
 
+  // A failed transaction: money left the account but the payment did not go through, or the ATM gave no cash.
+  const failed = isFailedTxn(t);
+  if (failed) {
+    facts.complaintKind = 'failed_txn';
+    const ch = txnChannelOf(t);
+    if (ch) facts.txnChannel = ch;
+    if (ch === 'atm') facts.product = 'other';
+  }
+
   // Dates → due / payment by nearest keyword; fallback earlier=due, later=payment
   const dates = findDates(t, today);
   const unassigned = [];
@@ -198,7 +207,21 @@ export function parseStory(text, today, banksDoc) {
     [facts.dueDate, facts.paymentDate] = [facts.paymentDate, facts.dueDate];
   }
 
-  if (/(poora|pura|poori|puri|full|entire|total amount|पूरा|पूरी)/i.test(t)) {
+  if (failed) {
+    // One date and one amount: the day of the transaction and the money debited.
+    const firstDate = dates.find((d) => d.iso !== facts.bankComplaintDate);
+    if (firstDate) facts.paymentDate = firstDate.iso;
+    delete facts.dueDate;
+    // No "rupees" word ("3499 ka payment"): the first plain number that isn't a date, a year or a 12-digit reference.
+    const bare = [...masked.matchAll(/(?<![\d,.])(\d{1,3}(?:,\d{2,3})+|\d{2,7})(?![\d,])/g)].map((m) => Number(m[1].replace(/,/g, ''))).find((n) => n >= 10 && !(n >= 1900 && n <= 2100));
+    const amt = facts.paidAmount ?? facts.billAmount ?? facts.lateFee ?? bare;
+    if (amt != null) facts.txnAmount = amt;
+    for (const k of ['paidAmount', 'billAmount', 'lateFee', 'gst', 'minDue']) delete facts[k];
+    const back = moneyBackOf(t);
+    if (back != null) facts.moneyBack = back;
+  }
+
+  if (!failed && /(poora|pura|poori|puri|full|entire|total amount|पूरा|पूरी)/i.test(t)) {
     facts.paidInFull = true;
     if (facts.billAmount != null && facts.paidAmount == null) facts.paidAmount = facts.billAmount;
   }
@@ -232,4 +255,33 @@ export function parseStory(text, today, banksDoc) {
   if (bank.issuer) facts.issuer = bank.issuer;
 
   return { facts, bankCandidates: bank.candidates, notes };
+}
+
+// Failed transactions (RBI TAT circular, 20 Sep 2019). Plain word lists in English, Roman and Devanagari Hindi.
+const FAILED = /(fail|failed|फ़ेल|फेल|declin|nahi (pahunch|pahuch|gaye|gaya|mila|mile|aaye|aaya|nikla|nikle)|nahin (pahunch|mila|aaye|nikla)|नहीं (पहुँच|पहुंच|मिल|आए|आया|निकल)|not (received|credited|reached|dispensed?|given|come out)|did ?n[o']?t (dispense|give|reach|get|come)|no cash|cash (nahi|not|नहीं)|pending|atak|अटक|stuck|deducted but|debited but|kat (gaye|gaya|liye) (par|lekin|magar)|कट (गए|गया) (पर|लेकिन|मगर))/i;
+const DEBITED = /(kat|kata|kate|कट|कटे|deduct|debit|gaye|gaya|nikal|transfer|bheje|bheja|भेजे|भेजा|paid|pay|payment|पेमेंट|atm|एटीएम)/i;
+
+export function isFailedTxn(t) {
+  if (/(late ?fee|late ?charge|लेट ?फ़ीस|लेट ?फीस)/i.test(t)) return false;
+  return FAILED.test(t) && DEBITED.test(t) && /(upi|यूपीआई|imps|atm|एटीएम|card|कार्ड|gpay|google pay|phonepe|paytm|bhim|account|खाते|खाता|paise|पैसे|rupaye|रुपये|₹)/i.test(t);
+}
+
+/** Which Annex row: ATM, IMPS, a shop or online card payment, a UPI payment to a shop, or a UPI transfer. */
+export function txnChannelOf(t) {
+  if (/(\batm\b|एटीएम|micro ?atm|cash (nahi|not|नहीं) (nikla|nikle|aaya|came|dispensed|निकला))/i.test(t)) return 'atm';
+  if (/\bimps\b/i.test(t)) return 'imps';
+  const upi = /(\bupi\b|यूपीआई|gpay|google pay|phonepe|paytm|bhim|qr)/i.test(t);
+  const shop = /(shop|dukaan|dukan|दुकान|merchant|मर्चेंट|store|petrol|pump|qr|scan|restaurant|hotel|kirana)/i.test(t);
+  const card = /(card|कार्ड)/i.test(t);
+  const online = /(online|ऑनलाइन|website|वेबसाइट|amazon|flipkart|e-?commerce|app se (order|kharid)|booking|irctc)/i.test(t);
+  if (upi) return shop ? 'upi_merchant' : 'upi_transfer';
+  if (card) return online ? 'card_online' : shop || /(swipe|स्वाइप|machine|मशीन|\bpos\b|tap)/i.test(t) ? 'card_pos' : null;
+  return null;
+}
+
+/** "wapas nahi aaye" / "not refunded" → false; "wapas aa gaye" / "refunded" → true; otherwise unknown. */
+export function moneyBackOf(t) {
+  if (/((wapas|vapas|वापस|refund|रिफ़ंड|reverse|रिवर्स)\s*(abhi tak\s*|bhi\s*)?(nahi|nahin|नहीं|not))|(not (yet )?(been )?(refunded|reversed|returned|credited back|come back))|(no (refund|reversal))|(abhi tak nahi aaye)|(अभी तक नहीं आए)/i.test(t)) return false;
+  if (/((wapas|vapas|वापस)\s*(aa gaye|aa gaya|aaye|mil gaye|आ गए|आए|मिल गए))|(refunded|reversed|came back|got (it|the money) back)/i.test(t)) return true;
+  return null;
 }

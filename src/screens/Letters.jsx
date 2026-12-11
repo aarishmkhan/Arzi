@@ -149,6 +149,7 @@ function summarize(ev) {
     today: ev.today,
     step: ev.step,
     lateFeeWrong: ev.lateFeeWrong,
+    failedTxn: ev.failedTxn,
     verdict: ev.verdict,
     timeline: ev.timeline,
     rules: ev.results.map((r) => ({ id: r.id, status: r.status, message: r.message.en, source: `${r.source.name}, ${r.para}` })),

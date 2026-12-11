@@ -305,7 +305,8 @@ export default function App() {
   /** After the confirm cards: fill default relief, then ask what is still needed (deciding facts first). */
   function confirmed() {
     if (c.aiNotice) update({ aiNotice: null });
-    if (!c.facts.reliefSought) {
+    // A failed transaction's request is written live into each letter (its "so far" amount grows daily), so it isn't stored.
+    if (!c.facts.reliefSought && ev.complaintType !== 'failed_txn') {
       const r = defaultRelief(c.facts, ev);
       if (r) updateFacts({ reliefSought: r });
     }
