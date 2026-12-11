@@ -21,9 +21,9 @@ const MONTHS = [
   ['nov', 'november', 'navambar', 'navumber', 'नवंबर', 'नवम्बर'],
   ['dec', 'december', 'disambar', 'dicember', 'दिसंबर', 'दिसम्बर'],
 ];
-const MONTH_LOOKUP = new Map();
+export const MONTH_LOOKUP = new Map();
 MONTHS.forEach((names, i) => names.forEach((n) => MONTH_LOOKUP.set(n, i + 1)));
-const MONTH_RE = [...MONTH_LOOKUP.keys()].sort((a, b) => b.length - a.length).join('|');
+export const MONTH_RE = [...MONTH_LOOKUP.keys()].sort((a, b) => b.length - a.length).join('|');
 
 const pad = (n) => String(n).padStart(2, '0');
 
