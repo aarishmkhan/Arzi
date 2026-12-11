@@ -56,6 +56,21 @@ export function errorText(res, context) {
   return { en: `${p.en} ${f.en}`, hi: `${p.hi} ${f.hi}`, hd: `${p.hd} ${f.hd}` };
 }
 
+const DRAFT_KIND = { amount: 'draftKindAmount', date: 'draftKindDate', reference: 'draftKindReference', card: 'draftKindCard' };
+
+/**
+ * An AI redraft was rejected because it added details the user never confirmed:
+ * say which ones, in all three modes. { en, hi, hd }
+ */
+export function unverifiedText(problems = []) {
+  const items = (lang) =>
+    problems
+      .map((p) => `${UI[DRAFT_KIND[p.kind] || 'draftKindReference'][lang]} (${p.value})`)
+      .join(', ');
+  const fill = (lang) => UI.draftUnverified[lang].replace('{items}', items(lang) || UI.draftKindReference[lang]);
+  return { en: fill('en'), hi: fill('hi'), hd: fill('hd') };
+}
+
 export const getHealth = () => call('/api/health', {}, CLIENT_TIMEOUTS.health);
 export const checkConnection = () => call('/api/check', {}, CLIENT_TIMEOUTS.check);
 

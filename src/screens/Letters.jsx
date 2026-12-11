@@ -9,7 +9,7 @@ import { maskSensitive } from '../../shared/mask.js';
 import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow } from '../components/bits.jsx';
 import Mic from '../components/Mic.jsx';
 import { Timeline } from './CheckToday.jsx';
-import { draftLetter, errorText } from '../lib/api.js';
+import { draftLetter, errorText, unverifiedText } from '../lib/api.js';
 import { listCases, deleteCase } from '../lib/storage.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { UI, pick, fillText } from '../config/strings.js';
@@ -64,7 +64,7 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
       delete nextEdits[kind]; // the rewrite starts from the current letter, so it replaces the edits
       update({ ai: { ...(c.ai || {}), [kind]: { en: r.en, hi: r.hi, hi_deva: r.hi_deva, factsKey: JSON.stringify(c.facts), today: ev.today } }, edits: nextEdits });
       setChange('');
-    } else if (r?.error === 'unverified_amounts') flash(r.message, 7000);
+    } else if (r?.error === 'unverified_details') flash(ctx.L(unverifiedText(r.problems)), 9000);
     else flash(ctx.L(errorText(r, 'draft')), 7000);
   }
 

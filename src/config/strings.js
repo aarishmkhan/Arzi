@@ -320,6 +320,16 @@ export const UI = {
   fbMic: { en: 'Try again, or type below.', hi: 'Dobara boliye, ya neeche type kariye.', hd: 'दोबारा बोलिए, या नीचे टाइप करिए।' },
   fbStory: { en: 'Arzi read your story with simple rules instead. Please check each card.', hi: 'Arzi ne aapki baat seedhe niyamon se padhi. Har card check kariye.', hd: 'अर्ज़ी ने आपकी बात सीधे नियमों से पढ़ी। हर कार्ड चेक करिए।' },
   fbDraft: { en: 'The standard letter is shown, and you can still edit it.', hi: 'Standard letter dikh raha hai, aap use edit kar sakte hain.', hd: 'स्टैंडर्ड लेटर दिख रहा है, आप उसे एडिट कर सकते हैं।' },
+  // An AI redraft that added a detail the user never confirmed is thrown away; this says what it was.
+  draftUnverified: {
+    en: "The AI's letter had {items} you didn't confirm, so Arzi kept your letter as it was.",
+    hi: 'AI ke letter mein {items} tha jo aapne confirm nahi kiya, isliye Arzi ne aapka letter waisa hi rakha.',
+    hd: 'AI के लेटर में {items} था जो आपने कंफ़र्म नहीं किया, इसलिए अर्ज़ी ने आपका लेटर वैसा ही रखा।',
+  },
+  draftKindAmount: { en: 'an amount', hi: 'ek rakam', hd: 'एक रक़म' },
+  draftKindDate: { en: 'a date', hi: 'ek tareekh', hd: 'एक तारीख़' },
+  draftKindReference: { en: 'a reference number', hi: 'ek reference number', hd: 'एक रेफ़रेंस नंबर' },
+  draftKindCard: { en: 'different card digits', hi: 'card ke alag ank', hd: 'कार्ड के अलग अंक' },
   fbFix: { en: 'Tap a card to fix it instead.', hi: 'Card par tap karke theek kariye.', hd: 'कार्ड पर टैप करके ठीक करिए।' },
   // Start screen: can Arzi reach its AI services right now?
   connChecking: { en: 'Checking the connection…', hi: 'Connection check ho raha hai…', hd: 'कनेक्शन चेक हो रहा है…' },

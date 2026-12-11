@@ -10,6 +10,7 @@ import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { matchBank } from '../shared/parse.js';
 import { isISODate } from '../shared/dates.js';
+import { unknownDetails, datesIn } from '../shared/draftCheck.js';
 
 const banksDoc = JSON.parse(fs.readFileSync(new URL('../shared/banks.json', import.meta.url)));
 
@@ -135,10 +136,17 @@ apiRouter.post('/extract', limit(40, 10 * 60 * 1000), express.json({ limit: '64k
   }
 });
 
-/** Every rupee amount in a draft must be one the user confirmed (or their sum). */
-export function amountsAreKnown(draft, facts) {
+/**
+ * Rupee amounts in a draft that the user did not confirm. Allowed: the confirmed amount
+ * fields (fee + GST together too), and numbers in the user's own words (their story and
+ * what they asked for), which the letter quotes, e.g. "5000 rupaye kat gaye" in a UPI complaint.
+ */
+export function unknownAmounts(draft, facts) {
+  const ownWords = [facts.storySummary, facts.reliefSought]
+    .filter((v) => typeof v === 'string')
+    .flatMap((v) => [...v.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, '')));
   const allowed = new Set(
-    [facts.lateFee, facts.gst, (Number(facts.lateFee) || 0) + (Number(facts.gst) || 0), facts.billAmount, facts.paidAmount, facts.minDue]
+    [facts.lateFee, facts.gst, (Number(facts.lateFee) || 0) + (Number(facts.gst) || 0), facts.billAmount, facts.paidAmount, facts.minDue, ...ownWords]
       .filter((v) => v != null && v !== '' && !Number.isNaN(Number(v)))
       .map((v) => Number(v)),
   );
@@ -147,7 +155,29 @@ export function amountsAreKnown(draft, facts) {
     ...[...s.matchAll(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d+)?)/giu)].map((m) => m[1]),
     ...[...s.matchAll(/([\d,]+(?:\.\d+)?)\s*(?:rupees?|rupaye|rupaiye|रुपये|रुपए)/giu)].map((m) => m[1]),
   ].map((v) => Number(v.replace(/,/g, '')));
-  return found.every((n) => allowed.has(n));
+  return [...new Set(found.filter((n) => !allowed.has(n)))];
+}
+
+export const amountsAreKnown = (draft, facts) => unknownAmounts(draft, facts).length === 0;
+
+/**
+ * Everything in an AI draft that the user didn't confirm: amounts (only confirmed facts),
+ * and dates and reference numbers (only what Arzi gave the AI; see shared/draftCheck.js).
+ * @returns {{ kind: 'amount'|'date'|'reference'|'card', value: string }[]}
+ */
+export function draftProblems(drafts, given) {
+  const out = [];
+  for (const d of drafts.filter(Boolean)) {
+    for (const n of unknownAmounts(d, given.facts)) out.push({ kind: 'amount', value: `₹${n.toLocaleString('en-IN')}` });
+    out.push(...unknownDetails(d, given));
+  }
+  // The same detail in the English and Hindi versions ("6 November 2026", "6 November") is listed once.
+  const key = (p) => {
+    if (p.kind !== 'date') return p.kind + '|' + p.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const d = datesIn(p.value)[0];
+    return d ? `date|${d.d}-${d.m}` : 'date|' + p.value;
+  };
+  return out.filter((p, i) => out.findIndex((q) => key(q) === key(p)) === i).slice(0, 5);
 }
 
 // POST /api/draft  { kind: "bank"|"omb", facts, evaluation, template: {en, hi} }
@@ -175,8 +205,15 @@ apiRouter.post('/draft', limit(20, 10 * 60 * 1000), express.json({ limit: '128kb
     if (!en) throw new ProviderError('The AI draft was empty.', 502);
     const hi = STR(r?.hi, 8000);
     const hiDeva = STR(r?.hi_deva, 3000);
-    if (![en, hi, hiDeva].every((d) => !d || amountsAreKnown(d, facts))) {
-      return res.status(422).json({ error: 'unverified_amounts', message: 'The AI draft had an amount you did not confirm, so Arzi kept the template letter.' });
+    // The instruction is not a source: a change request can't add a date, number or amount.
+    const problems = draftProblems([en, hi, hiDeva], { facts, evaluation, template, current: typeof current === 'string' ? current : '' });
+    if (problems.length) {
+      console.warn('[api] AI draft rejected:', problems.map((p) => p.kind).join(', '));
+      return res.status(422).json({
+        error: 'unverified_details',
+        problems,
+        message: `The AI draft had details you did not confirm (${problems.map((p) => `${p.kind} ${p.value}`).join(', ')}), so Arzi kept your letter.`,
+      });
     }
     res.json({ en, hi, hi_deva: hiDeva });
   } catch (e) {
