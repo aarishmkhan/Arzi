@@ -118,7 +118,10 @@ test('D1: rule messages say the same thing in Roman and Devanagari (same placeho
   const ph = (s) => [...String(s || '').matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
   for (const r of book.rules) {
     assert.equal(ph(r.text.hi), ph(r.text.hi_deva), `${r.id} text`);
-    for (const [k, o] of Object.entries(r.outcomes || {})) {
+    // Rules that share messages name an outcome set (book.outcome_sets) instead of listing them.
+    const outcomes = typeof r.outcomes === 'string' ? book.outcome_sets[r.outcomes] : r.outcomes;
+    if (typeof r.outcomes === 'string') assert.ok(outcomes, `${r.id}: outcome set ${r.outcomes} exists`);
+    for (const [k, o] of Object.entries(outcomes || {})) {
       assert.ok(o.hi_deva, `${r.id}.${k} has hi_deva`);
       assert.equal(ph(o.hi), ph(o.hi_deva), `${r.id}.${k}`);
     }

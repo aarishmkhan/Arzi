@@ -10,6 +10,7 @@ import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { matchBank } from '../shared/parse.js';
 import { isISODate } from '../shared/dates.js';
+import { TXN_CHANNELS } from '../shared/engine.js';
 import { unknownDetails, datesIn } from '../shared/draftCheck.js';
 
 const banksDoc = JSON.parse(fs.readFileSync(new URL('../shared/banks.json', import.meta.url)));
@@ -102,6 +103,11 @@ export function cleanFacts(r) {
     bankReply: ['none', 'unsatisfactory', 'resolved'].includes(r.bankReply) ? r.bankReply : null,
     bankReplyDate: DATE(r.bankReplyDate),
     reliefSought: STR(r.reliefSought, 300),
+    complaintKind: r.complaintKind === 'late_fee' || r.complaintKind === 'failed_txn' ? r.complaintKind : null,
+    txnChannel: TXN_CHANNELS.includes(r.txnChannel) ? r.txnChannel : null,
+    txnAmount: NUM(r.txnAmount),
+    moneyBack: BOOL(r.moneyBack),
+    reversalDate: DATE(r.reversalDate),
     inCourt: BOOL(r.inCourt),
     courtOrPoliceOrder: BOOL(r.courtOrPoliceOrder),
     storySummary: STR(r.storySummary, 600),
@@ -141,12 +147,15 @@ apiRouter.post('/extract', limit(40, 10 * 60 * 1000), express.json({ limit: '64k
  * fields (fee + GST together too), and numbers in the user's own words (their story and
  * what they asked for), which the letter quotes, e.g. "5000 rupaye kat gaye" in a UPI complaint.
  */
-export function unknownAmounts(draft, facts) {
+export function unknownAmounts(draft, facts, evaluation = {}) {
+  // A failed transaction: the amount debited, the compensation Arzi's code worked out (₹100 a day), and both together.
+  const ft = evaluation?.failedTxn || {};
+  const ftAmounts = [facts.txnAmount, ft.compensation, ft.perDay, (Number(facts.txnAmount) || 0) + (Number(ft.compensation) || 0)];
   const ownWords = [facts.storySummary, facts.reliefSought]
     .filter((v) => typeof v === 'string')
     .flatMap((v) => [...v.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) => m[0].replace(/,/g, '')));
   const allowed = new Set(
-    [facts.lateFee, facts.gst, (Number(facts.lateFee) || 0) + (Number(facts.gst) || 0), facts.billAmount, facts.paidAmount, facts.minDue, ...ownWords]
+    [facts.lateFee, facts.gst, (Number(facts.lateFee) || 0) + (Number(facts.gst) || 0), facts.billAmount, facts.paidAmount, facts.minDue, ...ftAmounts, ...ownWords]
       .filter((v) => v != null && v !== '' && !Number.isNaN(Number(v)))
       .map((v) => Number(v)),
   );
@@ -168,7 +177,7 @@ export const amountsAreKnown = (draft, facts) => unknownAmounts(draft, facts).le
 export function draftProblems(drafts, given) {
   const out = [];
   for (const d of drafts.filter(Boolean)) {
-    for (const n of unknownAmounts(d, given.facts)) out.push({ kind: 'amount', value: `₹${n.toLocaleString('en-IN')}` });
+    for (const n of unknownAmounts(d, given.facts, given.evaluation)) out.push({ kind: 'amount', value: `₹${n.toLocaleString('en-IN')}` });
     out.push(...unknownDetails(d, given));
   }
   // The same detail in the English and Hindi versions ("6 November 2026", "6 November") is listed once.

@@ -223,6 +223,27 @@ export const UI = {
     hd: 'आप फिर भी बैंक से फ़ीस माफ़ करने की रिक्वेस्ट कर सकते हैं, पर यह नियम वाली कंप्लेंट नहीं होगी, और ओम्बड्समैन से रिफ़ंड मिलना मुश्किल है।',
   },
   rbiRule: { en: "RBI's rule", hi: 'RBI ka niyam', hd: 'RBI का नियम' },
+  // early verdict, failed transaction (the rule's own message is the body)
+  ftWrongTitle: { en: 'The bank is late in returning your money', hi: 'Bank aapke paise lautane mein late hai', hd: 'बैंक आपके पैसे लौटाने में लेट है' },
+  ftWrongBackTitle: { en: 'Your money came back late', hi: 'Aapke paise der se wapas aaye', hd: 'आपके पैसे देर से वापस आए' },
+  ftEarlyTitle: { en: 'The bank still has time', hi: 'Bank ke paas abhi samay hai', hd: 'बैंक के पास अभी समय है' },
+  ftOkTitle: { en: 'Your money came back in time', hi: 'Aapke paise samay par wapas aa gaye', hd: 'आपके पैसे समय पर वापस आ गए' },
+  ftSuoMoto: {
+    en: "RBI says the bank must pay this on its own, without you asking. If it hasn't, your complaint asks for it. Next, a few details for your complaint.",
+    hi: 'RBI ke hisaab se bank ko yeh khud dena hota hai, aapke maange bina. Nahi diya, to aapki complaint mein yeh maanga jaayega. Ab complaint ke liye thodi jaankari.',
+    hd: 'RBI के हिसाब से बैंक को यह ख़ुद देना होता है, आपके माँगे बिना। नहीं दिया, तो आपकी कंप्लेंट में यह माँगा जाएगा। अब कंप्लेंट के लिए थोड़ी जानकारी।',
+  },
+  ftEarlyNext: {
+    en: 'You can wait until then, or write to the bank now.',
+    hi: 'Aap tab tak intezaar kar sakte hain, ya abhi bank ko likh sakte hain.',
+    hd: 'आप तब तक इंतज़ार कर सकते हैं, या अभी बैंक को लिख सकते हैं।',
+  },
+  ftOkNext: {
+    en: "The bank followed RBI's time limit, so there is nothing to claim under this rule.",
+    hi: 'Bank ne RBI ki samay seema maani, isliye is niyam ke tahat kuch maangne ko nahi hai.',
+    hd: 'बैंक ने RBI की समय सीमा मानी, इसलिए इस नियम के तहत कुछ माँगने को नहीं है।',
+  },
+  ftWriteNow: { en: 'Write to the bank now', hi: 'Abhi bank ko likhiye', hd: 'अभी बैंक को लिखिए' },
   verdictContinue: { en: 'Continue with the complaint', hi: 'Complaint aage badhaiye', hd: 'कंप्लेंट आगे बढ़ाइए' },
   verdictStill: { en: 'Still write to the bank', hi: 'Phir bhi bank ko likhna hai', hd: 'फिर भी बैंक को लिखना है' },
   verdictStop: { en: 'Stop here', hi: 'Yahin rukiye', hd: 'यहीं रुकिए' },
@@ -377,6 +398,16 @@ export const FACT_FIELDS = [
   { key: 'gst', type: 'money', label: { en: 'GST on the fee', hi: 'Fee par GST', hd: 'फ़ीस पर GST' } },
 ];
 
+// Fact cards for a failed UPI, card or ATM transaction.
+export const FT_FACT_FIELDS = [
+  { key: 'issuer', type: 'text', label: { en: 'Your bank', hi: 'Aapka bank', hd: 'आपका बैंक' } },
+  { key: 'txnChannel', type: 'choice', label: { en: 'Type of payment', hi: 'Payment ka prakaar', hd: 'पेमेंट का प्रकार' } },
+  { key: 'txnAmount', type: 'money', label: { en: 'Amount debited', hi: 'Kati hui rakam', hd: 'कटी हुई रक़म' } },
+  { key: 'paymentDate', type: 'date', label: { en: 'Date of the transaction', hi: 'Transaction ki tareekh', hd: 'ट्रांज़ैक्शन की तारीख़' } },
+  { key: 'moneyBack', type: 'bool', label: { en: 'Money came back?', hi: 'Paise wapas aaye?', hd: 'पैसे वापस आए?' } },
+  { key: 'reversalDate', type: 'date', label: { en: 'Came back on', hi: 'Wapas aane ki tareekh', hd: 'वापस आने की तारीख़' } },
+];
+
 // Questions for missing details, asked one at a time. `help` is what Arzi says
 // when the user taps "I don't understand".
 export const QUESTIONS = {
@@ -518,6 +549,68 @@ export const QUESTIONS = {
       hd: 'बताइए किस चीज़ से हल होगा, जैसे "मेरे 5,000 रुपये वापस कीजिए" या "ग़लत चार्ज हटाइए"।',
     },
   },
+  // Failed UPI, card or ATM transaction. `match` lets a spoken answer pick an option.
+  txnChannel: {
+    type: 'choice',
+    options: [
+      { value: 'upi_transfer', match: 'upi|यूपीआई|kisi ko|person|friend|relative|bheje|bheja|transfer|भेजे|भेजा|ट्रांसफ़र', en: 'UPI: money sent to a person', hi: 'UPI: kisi ko paise bheje', hd: 'UPI: किसी को पैसे भेजे' },
+      { value: 'upi_merchant', match: 'shop|dukaan|dukan|merchant|store|qr|scan|petrol|दुकान|मर्चेंट', en: 'UPI: payment to a shop', hi: 'UPI: dukaan ko payment', hd: 'UPI: दुकान को पेमेंट' },
+      { value: 'atm', match: 'atm|एटीएम|cash|कैश|nikla|निकला', en: 'ATM: cash did not come out', hi: 'ATM: cash nahi nikla', hd: 'एटीएम: कैश नहीं निकला' },
+      { value: 'card_pos', match: 'swipe|machine|pos|मशीन|स्वाइप', en: 'Card at a shop machine', hi: 'Dukaan ki machine par card', hd: 'दुकान की मशीन पर कार्ड' },
+      { value: 'card_online', match: 'online|website|amazon|flipkart|ऑनलाइन|वेबसाइट', en: 'Card payment online', hi: 'Online card payment', hd: 'ऑनलाइन कार्ड पेमेंट' },
+      { value: 'imps', match: 'imps|आईएमपीएस', en: 'IMPS transfer', hi: 'IMPS transfer', hd: 'IMPS ट्रांसफ़र' },
+    ],
+    // Spoken words are tried in this order: "ATM machine" is an ATM, and plain "UPI" is a transfer to a person.
+    matchOrder: ['atm', 'imps', 'upi_merchant', 'card_pos', 'card_online', 'upi_transfer'],
+    en: 'What kind of payment failed?',
+    hi: 'Kis tarah ka payment fail hua?',
+    hd: 'किस तरह का पेमेंट फ़ेल हुआ?',
+    help: {
+      en: 'RBI gives a different time limit for each: a UPI or IMPS transfer to a person must come back by the next day; an ATM, a shop payment or an online card payment within 5 days.',
+      hi: 'RBI har ek ke liye alag samay deta hai: kisi ko UPI ya IMPS transfer agle din tak wapas aana chahiye; ATM, dukaan ka payment ya online card payment 5 din mein.',
+      hd: 'RBI हर एक के लिए अलग समय देता है: किसी को UPI या IMPS ट्रांसफ़र अगले दिन तक वापस आना चाहिए; एटीएम, दुकान का पेमेंट या ऑनलाइन कार्ड पेमेंट 5 दिन में।',
+    },
+  },
+  txnAmount: {
+    type: 'money',
+    en: 'How much money was debited (in rupees)?',
+    hi: 'Kitne paise kate (rupaye mein)?',
+    hd: 'कितने पैसे कटे (रुपये में)?',
+    help: { en: 'The amount in the bank SMS or your UPI app, for example 5000.', hi: 'Bank SMS ya UPI app mein likhi rakam, jaise 5000.', hd: 'बैंक SMS या UPI ऐप में लिखी रक़म, जैसे 5000।' },
+  },
+  paymentDateTxn: {
+    type: 'date',
+    en: 'On what date did the money leave your account?',
+    hi: 'Paise kis tareekh ko account se kate?',
+    hd: 'पैसे किस तारीख़ को अकाउंट से कटे?',
+    help: { en: 'The date in the bank SMS about the debit. RBI counts the time limit from this day.', hi: 'Paise katne wale bank SMS ki tareekh. RBI samay seema isi din se ginta hai.', hd: 'पैसे कटने वाले बैंक SMS की तारीख़। RBI समय सीमा इसी दिन से गिनता है।' },
+  },
+  moneyBack: {
+    type: 'bool',
+    en: 'Has the money come back to your account?',
+    hi: 'Kya paise aapke account mein wapas aa gaye?',
+    hd: 'क्या पैसे आपके अकाउंट में वापस आ गए?',
+    help: { en: 'Check your bank SMS or passbook for a credit (reversal) of the same amount.', hi: 'Bank SMS ya passbook mein usi rakam ka credit (reversal) dekhiye.', hd: 'बैंक SMS या पासबुक में उसी रक़म का क्रेडिट (रिवर्सल) देखिए।' },
+  },
+  reversalDate: {
+    type: 'date',
+    en: 'On what date did it come back?',
+    hi: 'Paise kis tareekh ko wapas aaye?',
+    hd: 'पैसे किस तारीख़ को वापस आए?',
+    help: { en: 'The date of the credit in your bank SMS or passbook.', hi: 'Bank SMS ya passbook mein credit ki tareekh.', hd: 'बैंक SMS या पासबुक में क्रेडिट की तारीख़।' },
+  },
+  paymentRefTxn: {
+    type: 'text',
+    optional: true,
+    en: 'What is the transaction reference number (UTR or RRN)?',
+    hi: 'Transaction ka reference number (UTR ya RRN) bataiye.',
+    hd: 'ट्रांज़ैक्शन का रेफ़रेंस नंबर (UTR या RRN) बताइए।',
+    help: {
+      en: 'A 12-digit number in the bank SMS, the UPI app or the ATM slip. You can skip this.',
+      hi: 'Bank SMS, UPI app ya ATM slip mein 12 ank ka number. Ise chhod bhi sakte hain.',
+      hd: 'बैंक SMS, UPI ऐप या एटीएम स्लिप में 12 अंक का नंबर। इसे छोड़ भी सकते हैं।',
+    },
+  },
   name: {
     type: 'text',
     en: 'Your full name?',
@@ -541,6 +634,11 @@ export const SAY = {
     en: 'Your bill was due on {due}, you paid on {paid}, and a late fee of {fee} rupees was charged. Is that right?',
     hi: 'Aapka bill {due} ko due tha, aapne {paid} ko pay kiya, aur {fee} rupaye late fee lagi. Sahi hai?',
     hd: 'आपका बिल {due} को ड्यू था, आपने {paid} को पे किया, और {fee} रुपये लेट फ़ीस लगी। सही है?',
+  },
+  confirmTxn: {
+    en: 'On {date}, {amount} rupees left your account and the payment failed. Is that right?',
+    hi: '{date} ko aapke account se {amount} rupaye kate aur payment fail hua. Sahi hai?',
+    hd: '{date} को आपके अकाउंट से {amount} रुपये कटे और पेमेंट फ़ेल हुआ। सही है?',
   },
   todayComplain: UI.todayComplainHead,
   todayWait: UI.todayWaitHead,
@@ -599,6 +697,12 @@ export const PILLS = {
     red: { en: 'In your favour', hi: 'Aapke paksh mein', hd: 'आपके पक्ष में' },
     amber: { en: 'Need info', hi: 'Jaankari chahiye', hd: 'जानकारी चाहिए' },
     green: { en: "In the bank's favour", hi: 'Bank ke paksh mein', hd: 'बैंक के पक्ष में' },
+    grey: { en: 'Later', hi: 'Baad mein', hd: 'बाद में' },
+  },
+  failedTxn: {
+    red: { en: 'In your favour', hi: 'Aapke paksh mein', hd: 'आपके पक्ष में' },
+    amber: { en: 'Not late yet', hi: 'Abhi late nahi', hd: 'अभी लेट नहीं' },
+    green: { en: 'Returned in time', hi: 'Samay par wapas', hd: 'समय पर वापस' },
     grey: { en: 'Later', hi: 'Baad mein', hd: 'बाद में' },
   },
 };

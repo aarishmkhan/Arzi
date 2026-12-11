@@ -23,6 +23,11 @@ Return ONLY a JSON object with exactly these keys (use null when the user did no
   "bankReply": "none"|"unsatisfactory"|"resolved"|null,
   "bankReplyDate": "YYYY-MM-DD"|null,
   "reliefSought": string|null,        // in English, what they want the bank to do
+  "complaintKind": "late_fee" | "failed_txn" | null,  // failed_txn: money left the account but the payment/transfer failed, or an ATM gave no cash
+  "txnChannel": "upi_transfer" | "upi_merchant" | "atm" | "card_pos" | "card_online" | "imps" | null,  // only for failed_txn; upi_merchant = UPI to a shop/QR; card_pos = card at a shop machine
+  "txnAmount": number|null,           // only for failed_txn: rupees debited
+  "moneyBack": boolean|null,          // only for failed_txn: has the money come back to the account?
+  "reversalDate": "YYYY-MM-DD"|null,  // only for failed_txn: date the money came back
   "inCourt": boolean|null,
   "courtOrPoliceOrder": boolean|null,
   "storySummary": string,             // 1-3 plain English sentences with ONLY the facts they said, first person ("I ...")
@@ -31,6 +36,7 @@ Return ONLY a JSON object with exactly these keys (use null when the user did no
 }
 Rules:
 - "today" is given. Dates without a year are the most recent such date not after today (+15 days).
+- For a failed transaction, put the day the money left the account in "paymentDate" and leave dueDate, lateFee and billAmount null.
 - If a date is vague ("pichle mahine", "last week"), set it null and list the phrase in relativeDates.
 - Amounts: "1,300", "terah sau", "1.3 hazaar" are 1300. "18.4k" is 18400.
 - NEVER output an OTP, PIN, CVV, password or full card number. If present, leave it out.

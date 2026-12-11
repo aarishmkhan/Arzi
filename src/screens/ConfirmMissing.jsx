@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Mic from '../components/Mic.jsx';
-import { FACT_FIELDS, QUESTIONS, UI, spoken, fillText } from '../config/strings.js';
-import { money, COMPLAINT_TYPES } from '../../shared/engine.js';
+import { FACT_FIELDS, FT_FACT_FIELDS, QUESTIONS, UI, spoken, fillText } from '../config/strings.js';
+import { money, COMPLAINT_TYPES, complaintTypeOf } from '../../shared/engine.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { digitGroups, prefetch } from '../lib/tts.js';
 import { extractFacts, errorText } from '../lib/api.js';
@@ -10,7 +10,7 @@ import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
 import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
-import { verdictFirst, verdictLook } from '../lib/flow.js';
+import { verdictFirst, verdictLook, pickOption } from '../lib/flow.js';
 import { SAY, pick } from '../config/strings.js';
 
 // Word edges written as (?<![\p{L}\p{M}]) / (?![\p{L}\p{M}]): JavaScript's \b only knows English letters,
@@ -33,8 +33,13 @@ function fromSpeech(key, type, text, today) {
   return text.replace(/[^\p{L}\p{M}\p{N} ,./-]/gu, '').trim();
 }
 
-/** The question for a key; account complaints get the bank (not card company) wording. */
-const questionFor = (key, facts) => QUESTIONS[key === 'complainedToBank' && facts.product !== 'credit_card' ? 'complainedToBankAccount' : key];
+/** The question for a key; account complaints get the bank (not card company) wording, failed transactions their own. */
+const questionFor = (key, facts) => {
+  const ftx = complaintTypeOf(facts).id === 'failed_txn';
+  if (ftx && key === 'paymentDate') return QUESTIONS.paymentDateTxn;
+  if (ftx && key === 'paymentRef') return QUESTIONS.paymentRefTxn;
+  return QUESTIONS[key === 'complainedToBank' && facts.product !== 'credit_card' ? 'complainedToBankAccount' : key];
+};
 
 function display(field, v, ctx) {
   if (v == null || v === '') return '—';
@@ -42,6 +47,7 @@ function display(field, v, ctx) {
   if (field.type === 'date') return ctx.date(v, true);
   if (field.type === 'bool') return v ? ctx.t('yes') : ctx.t('no');
   if (field.type === 'last4') return `•••• ${v}`;
+  if (field.type === 'choice') return ctx.L(QUESTIONS[field.key]?.options.find((o) => o.value === v) || String(v));
   return String(v);
 }
 
@@ -54,6 +60,16 @@ function Editor({ field, value, onSave, ctx }) {
       <div className="row">
         <button className="btn sm" onClick={() => onSave(true)}>{t('yes')}</button>
         <button className="btn sm secondary" onClick={() => onSave(false)}>{t('no')}</button>
+      </div>
+    );
+  if (field.type === 'choice')
+    return (
+      <div className="row">
+        {QUESTIONS[field.key].options.map((o) => (
+          <button key={o.value} className={`btn sm ${value === o.value ? '' : 'secondary'}`} onClick={() => onSave(o.value)}>
+            {L(o)}
+          </button>
+        ))}
       </div>
     );
   const save = () => {
@@ -90,11 +106,16 @@ export function Confirm({ ctx }) {
   const [editing, setEditing] = useState(null);
   const [heard, setHeard] = useState('');
   const spoke = useRef(false);
+  const ftx = complaintTypeOf(f).id === 'failed_txn';
   const canSummarise = !!(f.dueDate && f.paymentDate && f.lateFee);
+  const canSummariseTxn = ftx && !!(f.paymentDate && Number(f.txnAmount) > 0);
+  const noYear = (iso) => ctx.date(iso, true).replace(/ \d{4}$/, '');
   // The same sentence Arzi says, shown on screen (dates and amount in this mode's style).
-  const summary = canSummarise
-    ? fillText(pick(SAY.confirm, lang), { due: ctx.date(f.dueDate, true).replace(/ \d{4}$/, ''), paid: ctx.date(f.paymentDate, true).replace(/ \d{4}$/, ''), fee: String(Math.round(Number(f.lateFee))) })
-    : '';
+  const summary = canSummariseTxn
+    ? fillText(pick(SAY.confirmTxn, lang), { date: noYear(f.paymentDate), amount: String(Math.round(Number(f.txnAmount))) })
+    : canSummarise
+      ? fillText(pick(SAY.confirm, lang), { due: noYear(f.dueDate), paid: noYear(f.paymentDate), fee: String(Math.round(Number(f.lateFee))) })
+      : '';
 
   useEffect(() => {
     // Get the first questions' voice ready while the user checks the cards.
@@ -102,7 +123,8 @@ export function Confirm({ ctx }) {
     if (spoke.current) return;
     spoke.current = true;
     const style = lang === 'en' ? 'enLong' : 'deva';
-    if (f.dueDate && f.paymentDate && f.lateFee)
+    if (canSummariseTxn) say('confirmTxn', { date: fmtSpoken(f.paymentDate, style), amount: String(Math.round(Number(f.txnAmount))) }, { id: 'confirm' });
+    else if (f.dueDate && f.paymentDate && f.lateFee)
       say('confirm', {
         due: fmtSpoken(f.dueDate, style),
         paid: fmtSpoken(f.paymentDate, style),
@@ -124,7 +146,9 @@ export function Confirm({ ctx }) {
     else if (r?.error) flash(L(errorText(r, 'fix')), 7000);
   }
 
-  const fields = FACT_FIELDS.filter((fl) => f.product === 'credit_card' || fl.key !== 'cardLast4');
+  const fields = ftx
+    ? FT_FACT_FIELDS.filter((fl) => fl.key !== 'reversalDate' || f.moneyBack === true)
+    : FACT_FIELDS.filter((fl) => f.product === 'credit_card' || fl.key !== 'cardLast4');
 
   return (
     <>
@@ -218,8 +242,15 @@ function Verdict({ ctx, onDone }) {
   const { t, L, c, ev, say, update, updateFacts, go } = ctx;
   const v = ev.verdict;
   const days = ev.daysLate ?? 0;
-  const lines =
-    v === 'wrong'
+  const ftx = ev.complaintType === 'failed_txn';
+  const ftRule = ftx ? ev.results.find((r) => r.check === 'failedTxn') : null;
+  const lines = ftx
+    ? [
+        v === 'wrong' ? (ev.failedTxn?.back ? UI.ftWrongBackTitle : UI.ftWrongTitle) : v === 'early' ? UI.ftEarlyTitle : UI.ftOkTitle,
+        ftRule.message,
+        v === 'wrong' ? UI.ftSuoMoto : v === 'early' ? UI.ftEarlyNext : UI.ftOkNext,
+      ]
+    : v === 'wrong'
       ? [UI.verdictWrongTitle, fillTextObj(UI.verdictWrongBody, { days })]
       : v === 'allowed'
         ? [UI.verdictAllowedTitle, ev.paidEnough === false ? UI.verdictAllowedMin : fillTextObj(UI.verdictAllowedLate, { days }), UI.verdictAllowedNext]
@@ -238,7 +269,7 @@ function Verdict({ ctx, onDone }) {
   return (
     <div className={`card rule ${status} stack ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
       <div className="row">
-        <StatusPill status={status} lang={ctx.lang} check="lateFee" />
+        <StatusPill status={status} lang={ctx.lang} check={rule?.check || 'lateFee'} />
       </div>
       <h3>{L(lines[0])}</h3>
       {lines.slice(1).map((o, i) => (
@@ -252,7 +283,16 @@ function Verdict({ ctx, onDone }) {
           </a>
         </div>
       )}
-      {v === 'allowed' ? (
+      {ftx && v !== 'wrong' ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <button className="btn" onClick={() => seen()}>
+            {t(v === 'early' ? 'ftWriteNow' : 'verdictStill')}
+          </button>
+          <button className="btn secondary" onClick={() => (seen({ stopped: true }), go('stopped'))}>
+            {t('verdictStop')}
+          </button>
+        </div>
+      ) : v === 'allowed' ? (
         <div className="stack" style={{ gap: 8 }}>
           <button
             className="btn"
@@ -353,8 +393,7 @@ export function Missing({ ctx }) {
       return answer(yn);
     }
     if (q.type === 'choice') {
-      const lower = tx.toLowerCase();
-      const opt = q.options.find((o) => [o.en, o.hi, o.hd].some((s) => lower.includes(String(s).toLowerCase()))) || (yesNo(tx) === false ? q.options[0] : null);
+      const opt = pickOption(q, tx) || (key === 'bankReply' && yesNo(tx) === false ? q.options[0] : null);
       if (!opt) return fail(UI.notUnderstood);
       return answer(opt.value);
     }
