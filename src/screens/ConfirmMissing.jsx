@@ -9,7 +9,8 @@ import { checkField, spokenDigits, numberWordsToDigits, dayWordsToDigits, typedM
 import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
-import { QuestionBar, FieldMsg, Spoken, useSpokenNow } from '../components/bits.jsx';
+import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
+import { verdictFirst, verdictLook } from '../lib/flow.js';
 import { SAY, pick } from '../config/strings.js';
 
 // Word edges written as (?<![\p{L}\p{M}]) / (?![\p{L}\p{M}]): JavaScript's \b only knows English letters,
@@ -139,7 +140,6 @@ export function Confirm({ ctx }) {
         </div>
       )}
       {summary && <Spoken id="confirm" as="p" className="spoken-line" text={summary} />}
-      <p className="muted small">{t('confirmHint')}</p>
       {c.bankCandidates?.length > 1 && (
         <div className="card stack">
           <b>
@@ -154,6 +154,16 @@ export function Confirm({ ctx }) {
           </div>
         </div>
       )}
+      {/* The answer to "Sahi hai?" comes first, right under the question; the cards to fix things follow. */}
+      <button className="btn big" onClick={confirmed}>✓ {t('allCorrect')}</button>
+      {sttReady && (
+        <div className="card stack">
+          <div className="small muted">{t('confirmVoiceHint')}</div>
+          <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} />
+          {heard && <div className="small">🗣 {heard}</div>}
+        </div>
+      )}
+      <p className="muted small">{t('confirmHint')}</p>
       <div className="stack">
         {fields.map((fl) => (
           <div key={fl.key} className="card fact" onClick={() => editing !== fl.key && setEditing(fl.key)} style={{ cursor: 'pointer' }}>
@@ -179,14 +189,8 @@ export function Confirm({ ctx }) {
           </div>
         ))}
       </div>
-      {sttReady && (
-        <div className="card stack">
-          <div className="small muted">{t('confirmVoiceHint')}</div>
-          <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} />
-          {heard && <div className="small">🗣 {heard}</div>}
-        </div>
-      )}
-      <button className="btn big" onClick={confirmed}>✓ {t('allCorrect')}</button>
+      {/* Again after the cards, for someone who scrolled down to fix one. */}
+      <button className="btn big secondary" onClick={confirmed}>✓ {t('allCorrect')}</button>
     </>
   );
 }
@@ -226,14 +230,26 @@ function Verdict({ ctx, onDone }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const seen = (patch = {}) => (update({ verdictSeen: true, ...patch }), onDone?.());
-  const cls = v === 'wrong' ? 'green' : v === 'allowed' ? 'red' : 'amber';
+  // Same pill and colour as the late-fee row on the rule check: a wrong fee is red, "In your favour".
+  const { status, rule } = verdictLook(ev);
   const now = useSpokenNow();
   return (
-    <div className={`card rule ${cls} stack ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
+    <div className={`card rule ${status} stack ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
+      <div className="row">
+        <StatusPill status={status} lang={ctx.lang} check="lateFee" />
+      </div>
       <h3>{L(lines[0])}</h3>
       {lines.slice(1).map((o, i) => (
         <div key={i}>{L(o)}</div>
       ))}
+      {rule && (
+        <div className="src small">
+          📜 {t('rbiRule')}:{' '}
+          <a href={rule.source.url} target="_blank" rel="noreferrer">
+            {rule.source.short || rule.source.name}, {rule.para}
+          </a>
+        </div>
+      )}
       {v === 'allowed' ? (
         <div className="stack" style={{ gap: 8 }}>
           <button
@@ -267,7 +283,7 @@ export function Missing({ ctx }) {
   const { t, L, lang, c, ev, say, updateFacts, update, go, sttReady, today, onLangHint } = ctx;
   const queue = ev.missingForBank.filter((k) => !(c.skipped || []).includes(k));
   // Only types with a rule that judges the case get a verdict card; other complaints go straight to the process questions.
-  const showVerdict = !c.verdictSeen && ev.decisiveMissing.length === 0 && (ev.verdict === 'wrong' || ev.verdict === 'allowed');
+  const showVerdict = verdictFirst(c, ev);
   const key = showVerdict ? null : queue[0];
   const q = key ? questionFor(key, c.facts) : null;
   const [v, setV] = useState('');
@@ -301,7 +317,7 @@ export function Missing({ ctx }) {
 
   if (showVerdict) return (
     <>
-      <h2>{t('missingTitle')}</h2>
+      <h2>{t('checkTitle')}</h2>
       <Verdict ctx={ctx} />
     </>
   );

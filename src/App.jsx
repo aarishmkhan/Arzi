@@ -15,6 +15,7 @@ import { getHealth, extractFacts, checkConnection, errorText } from './lib/api.j
 import { setCommandHandler } from './lib/voiceCommands.js';
 import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
 import { Progress, STAGE_OF } from './components/bits.jsx';
+import { verdictFirst } from './lib/flow.js';
 
 export const EMPTY_FACTS = {
   product: 'credit_card',
@@ -419,7 +420,9 @@ export default function App() {
   };
 
   const Screen = (NEEDS_CASE.has(screen) && !c ? null : SCREENS[screen]) || Start;
-  const stage = STAGE_OF[screen];
+  // The verdict card (shown on the questions screen) is the rule check, so the stages say so, and
+  // the detail questions after it stay there too: the stages never go backwards.
+  const stage = screen === 'missing' && (verdictFirst(c, ev) || c?.verdictSeen) ? 1 : STAGE_OF[screen];
 
   return (
     <div className="app">
