@@ -310,6 +310,7 @@ export const UI = {
   },
   notFound: { en: 'not found', hi: 'nahi mili', hd: 'नहीं मिली' },
   keysVoice: { en: 'Voice', hi: 'Awaaz', hd: 'आवाज़' },
+  keysBackup: { en: 'backup', hi: 'backup', hd: 'बैकअप' },
   keysSpeech: { en: 'Speech', hi: 'Bolne ki awaaz', hd: 'बोलने की आवाज़' },
   keysNotSetDemo: { en: 'key not set (demo/typing)', hi: 'key set nahi (demo/typing)', hd: 'की सेट नहीं (डेमो/टाइपिंग)' },
   keysNotSetTpl: { en: 'key not set (template letters)', hi: 'key set nahi (template letters)', hd: 'की सेट नहीं (टेम्पलेट लेटर)' },

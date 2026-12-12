@@ -102,7 +102,7 @@ export function Start({ ctx }) {
       <p className="keys">
         {health == null
           ? '…'
-          : `${t('keysVoice')}: ${health.stt?.keySet ? `${health.stt.provider} ✓` : t('keysNotSetDemo')} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : t('keysNotSetTpl')} · ${t('keysSpeech')}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : t('keysBrowser')}`}
+          : `${t('keysVoice')}: ${health.stt?.keySet ? `${health.stt.provider} ✓${health.stt.backup ? ` + ${health.stt.backup.provider} (${t('keysBackup')})` : ''}` : t('keysNotSetDemo')} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : t('keysNotSetTpl')} · ${t('keysSpeech')}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : t('keysBrowser')}`}
       </p>
       <Connection ctx={ctx} />
     </>
@@ -119,6 +119,7 @@ export function Story({ ctx }) {
   // user who just speaks and waits reaches the verdict. Typing, the mic or "wait" cancels it.
   const [countdown, setCountdown] = useState(null);
   const spokeRef = useRef(false); // any part of the story came from the mic (for "How Arzi decided")
+  const sttRef = useRef(null); // which speech-to-text answered (main or backup)
   const textRef = useRef(text); // the Mic calls back with the props from when recording began
   textRef.current = text;
   const typed = useRef(null);
@@ -148,7 +149,7 @@ export function Story({ ctx }) {
     setCountdown(null);
     if (!v || busy) return;
     setBusy(true);
-    await processStory(v, { via: spokeRef.current ? 'voice' : 'typed' });
+    await processStory(v, { via: spokeRef.current ? 'voice' : 'typed', stt: sttRef.current });
     setBusy(false);
   }
 
@@ -176,6 +177,7 @@ export function Story({ ctx }) {
           setNetErr(null);
           prompted.current = true;
           spokeRef.current = true;
+          if (r?.stt) sttRef.current = r.stt;
           noteMasked(r?.masked);
           const next = (textRef.current ? textRef.current + ' ' : '') + tx;
           setText(next);

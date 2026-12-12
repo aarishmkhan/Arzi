@@ -32,6 +32,11 @@ const S = {
     hd: 'कंप्लेंट {c} + 30 दिन = {d} बैंक के लिए; ओम्बड्समैन {from} से, आख़िरी दिन {last} ({w} दिन)',
   },
   wVoice: { en: 'Your voice → text: {p}', hi: 'Aapki awaaz → text: {p}', hd: 'आपकी आवाज़ → टेक्स्ट: {p}' },
+  wVoiceBackup: {
+    en: 'Your voice → text: {p}, the backup, because {main} did not answer in time',
+    hi: 'Aapki awaaz → text: {p}, backup, kyunki {main} ne samay par jawab nahi diya',
+    hd: 'आपकी आवाज़ → टेक्स्ट: {p}, बैकअप, क्योंकि {main} ने समय पर जवाब नहीं दिया',
+  },
   wTyped: { en: 'You typed your story: no AI needed', hi: 'Aapne kahani type ki: AI ki zaroorat nahi', hd: 'आपने कहानी टाइप की: AI की ज़रूरत नहीं' },
   wDemo: { en: 'Demo story: no AI needed', hi: 'Demo kahani: AI ki zaroorat nahi', hd: 'डेमो कहानी: AI की ज़रूरत नहीं' },
   fAi: { en: 'Facts pulled from your words: {p}, then checked by you', hi: 'Aapke shabdon se baatein nikaali: {p}, phir aapne pakki ki', hd: 'आपके शब्दों से बातें निकालीं: {p}, फिर आपने पक्की कीं' },
@@ -124,7 +129,8 @@ export function decisionTrace(c, ev, health, lang = 'en') {
   // 4. What was AI and what was Arzi's own code.
   const parts = [];
   if (c?.demo) parts.push({ text: pick(S.wDemo, lang), kind: 'code' });
-  else if (c?.storyVia === 'voice') parts.push({ text: fill(S.wVoice, lang, { p: who(health?.stt) }), kind: 'ai' });
+  else if (c?.storyVia === 'voice' && c?.sttUsed?.backup) parts.push({ text: fill(S.wVoiceBackup, lang, { p: who(c.sttUsed), main: health?.stt?.provider || 'OpenAI' }), kind: 'ai' });
+  else if (c?.storyVia === 'voice') parts.push({ text: fill(S.wVoice, lang, { p: who(c?.sttUsed || health?.stt) }), kind: 'ai' });
   else parts.push({ text: pick(S.wTyped, lang), kind: 'you' });
   if (c?.demo) parts.push({ text: pick(S.fDemo, lang), kind: 'code' });
   else if (c?.extractedBy === 'ai') parts.push({ text: fill(S.fAi, lang, { p: who(health?.llm) }), kind: 'ai' });

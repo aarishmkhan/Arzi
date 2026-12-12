@@ -10,7 +10,7 @@ const SLOW_MS = 3000;
 export function connLines(conn) {
   if (!conn || typeof conn !== 'object' || conn.error) return [];
   const byProvider = new Map();
-  for (const svc of ['stt', 'llm', 'tts']) {
+  for (const svc of ['stt', 'sttBackup', 'llm', 'tts']) {
     const r = conn[svc];
     if (!r?.keySet) continue;
     const state = r.reason === 'key_rejected' ? 'key' : !r.ok ? 'down' : r.ms > SLOW_MS ? 'slow' : 'ok';
