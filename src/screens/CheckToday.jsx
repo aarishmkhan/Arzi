@@ -3,6 +3,7 @@ import { StatusPill, SpeakButton, Spoken, useSpokenNow } from '../components/bit
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
 import { reminderEvents, buildICS, REMINDER_TEXT } from '../../shared/reminders.js';
+import { decisionTrace, TRACE_TEXT } from '../lib/trace.js';
 
 const ORDER = { red: 0, amber: 1, green: 2, grey: 3 };
 
@@ -32,11 +33,54 @@ function RuleCard({ r, ctx, speaking }) {
   );
 }
 
+/** "How Arzi decided": the facts, the dated rule, the working, and what was AI vs Arzi's code. Closed until tapped. */
+export function HowDecided({ ctx, open = false }) {
+  const { t, lang, c, ev, health } = ctx;
+  if (!c || !ev) return null;
+  const tr = decisionTrace(c, ev, health, lang);
+  return (
+    <details className="card how small" data-how open={open || undefined}>
+      <summary>
+        <b>🔍 {t('traceTitle')}</b>
+      </summary>
+      {tr.facts.length > 0 && (
+        <>
+          <div className="how-h">{t('traceFacts')}</div>
+          <ul className="how-facts">
+            {tr.facts.map((x) => (
+              <li key={x.label}>
+                <span className="muted">{x.label}:</span> <b>{x.value}</b>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="how-h">{t('traceRule')}</div>
+      <div>{tr.rule}</div>
+      <div className="how-h">{t('traceWorking')}</div>
+      <ol className="how-steps">
+        {tr.working.map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ol>
+      <div className="how-h">{t('traceWho')}</div>
+      <ul className="how-who">
+        {tr.parts.map((p) => (
+          <li key={p.text}>
+            <span className={`tag ${p.kind}`}>{pick(TRACE_TEXT.tag[p.kind], lang)}</span> {p.text}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function Checklist({ ctx }) {
   const { t, L, lang, ev, say, go } = ctx;
   const spoke = useRef(false);
   const results = [...ev.results].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
-  const late = ev.results.find((r) => r.check === 'lateFee');
+  // The deciding rule (late fee, or failed transaction) is the one read aloud.
+  const late = ev.results.find((r) => r.check === 'lateFee' || r.check === 'failedTxn');
 
   // Speak the deciding rule and the next step only, not the whole screen.
   const speakAll = () => {
@@ -47,8 +91,9 @@ export function Checklist({ ctx }) {
       hd.push(late.message.hd);
     }
     if (ev.step === 'complain') {
-      en.push(UI.bankFirstSay.en);
-      hd.push(UI.bankFirstSay.hd);
+      const first = ctx.c?.facts?.product === 'credit_card' ? UI.bankFirstSay : UI.bankFirstSayAccount;
+      en.push(first.en);
+      hd.push(first.hd);
     }
     if (en.length) say({ en: en.join(' '), hd: hd.join(' ') }, {}, { id: 'check' });
   };
@@ -70,9 +115,10 @@ export function Checklist({ ctx }) {
       <p className="muted small">{t('checkIntro')}</p>
       <div className="stack">
         {results.map((r) => (
-          <RuleCard key={r.id} r={r} ctx={ctx} speaking={now?.id === 'check' && (r.check === 'lateFee' || (ev.step === 'complain' && r.check === 'bankFirst'))} />
+          <RuleCard key={r.id} r={r} ctx={ctx} speaking={now?.id === 'check' && (r === late || (ev.step === 'complain' && r.check === 'bankFirst'))} />
         ))}
       </div>
+      <HowDecided ctx={ctx} />
       {ev.superseded.length > 0 && (
         <details className="card small">
           <summary>

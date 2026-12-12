@@ -118,6 +118,7 @@ export function Story({ ctx }) {
   // After a spoken story, Arzi sends it on its own after a short countdown, so a first-time
   // user who just speaks and waits reaches the verdict. Typing, the mic or "wait" cancels it.
   const [countdown, setCountdown] = useState(null);
+  const spokeRef = useRef(false); // any part of the story came from the mic (for "How Arzi decided")
   const textRef = useRef(text); // the Mic calls back with the props from when recording began
   textRef.current = text;
   const typed = useRef(null);
@@ -147,7 +148,7 @@ export function Story({ ctx }) {
     setCountdown(null);
     if (!v || busy) return;
     setBusy(true);
-    await processStory(v);
+    await processStory(v, { via: spokeRef.current ? 'voice' : 'typed' });
     setBusy(false);
   }
 
@@ -174,6 +175,7 @@ export function Story({ ctx }) {
           setUnclear(false);
           setNetErr(null);
           prompted.current = true;
+          spokeRef.current = true;
           noteMasked(r?.masked);
           const next = (textRef.current ? textRef.current + ' ' : '') + tx;
           setText(next);

@@ -12,6 +12,7 @@ import { langInfo } from '../config/languages.js';
 import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
 import { verdictFirst, verdictLook, pickOption } from '../lib/flow.js';
 import { SAY, pick } from '../config/strings.js';
+import { HowDecided } from './CheckToday.jsx';
 
 // Word edges written as (?<![\p{L}\p{M}]) / (?![\p{L}\p{M}]): JavaScript's \b only knows English letters,
 // so "हाँ\b" can never match (that bug made a spoken Devanagari "yes" fail).
@@ -361,6 +362,7 @@ export function Missing({ ctx }) {
     <>
       <h2>{t('checkTitle')}</h2>
       <Verdict ctx={ctx} />
+      <HowDecided ctx={ctx} />
     </>
   );
   if (!q) return null;

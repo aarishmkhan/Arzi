@@ -14,7 +14,7 @@ export function money(n) {
 /** Replace {placeholders} in a template. */
 export function fill(tpl, vars) {
   if (!tpl) return '';
-  return tpl.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? vars[k] === 0 ? String(vars[k]) : '—'));
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => (vars[k] == null || vars[k] === '' || vars[k] === false ? '—' : String(vars[k])));
 }
 
 const STYLE = { en: 'en', hi: 'hi', hi_deva: 'deva' };

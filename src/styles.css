@@ -167,3 +167,17 @@ textarea.letter-edit { min-height: 320px; font-family: ui-monospace, SFMono-Regu
 .countdown.red { background: var(--red-bg); color: var(--red); }
 .countdown.amber { background: var(--amber-bg); color: var(--amber); }
 .countdown.grey { background: var(--grey-bg); color: var(--grey); }
+
+/* "How Arzi decided" panel */
+.how summary { cursor: pointer; list-style: none; }
+.how summary::-webkit-details-marker { display: none; }
+.how summary::after { content: ' ▸'; color: var(--muted); }
+.how[open] summary::after { content: ' ▾'; }
+.how-h { font-weight: 800; margin: 12px 0 4px; color: var(--brand); }
+.how ul, .how ol { margin: 0; padding-left: 18px; }
+.how li { margin-bottom: 4px; }
+.how-who { list-style: none; padding-left: 0 !important; }
+.tag { display: inline-block; font-size: .7rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-right: 4px; white-space: nowrap; }
+.tag.ai { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
+.tag.code { background: var(--green-bg); color: var(--brand); border: 1px solid var(--brand); }
+.tag.you, .tag.device { background: var(--grey-bg); color: var(--grey); border: 1px solid var(--grey); }
