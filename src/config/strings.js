@@ -26,7 +26,7 @@ export function spoken(o, lang) {
 
 /** Replace {placeholders}. */
 export function fillText(tpl, vars = {}) {
-  return String(tpl ?? '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? vars[k] === 0 ? String(vars[k]) : '—'));
+  return String(tpl ?? '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] == null || vars[k] === '' || vars[k] === false ? '—' : String(vars[k])));
 }
 
 export const UI = {
@@ -223,6 +223,12 @@ export const UI = {
     hd: 'आप फिर भी बैंक से फ़ीस माफ़ करने की रिक्वेस्ट कर सकते हैं, पर यह नियम वाली कंप्लेंट नहीं होगी, और ओम्बड्समैन से रिफ़ंड मिलना मुश्किल है।',
   },
   rbiRule: { en: "RBI's rule", hi: 'RBI ka niyam', hd: 'RBI का नियम' },
+  // "How Arzi decided" panel
+  traceTitle: { en: 'How Arzi decided', hi: 'Arzi ne kaise tay kiya', hd: 'अर्ज़ी ने कैसे तय किया' },
+  traceFacts: { en: 'Facts you confirmed', hi: 'Aapki pakki ki hui baatein', hd: 'आपकी पक्की की हुई बातें' },
+  traceRule: { en: 'Rule that applied', hi: 'Lagu niyam', hd: 'लागू नियम' },
+  traceWorking: { en: 'The working', hi: 'Hisaab', hd: 'हिसाब' },
+  traceWho: { en: "What was AI, what was Arzi's code", hi: 'Kya AI ne kiya, kya Arzi ke code ne', hd: 'क्या AI ने किया, क्या अर्ज़ी के कोड ने' },
   // early verdict, failed transaction (the rule's own message is the body)
   ftWrongTitle: { en: 'The bank is late in returning your money', hi: 'Bank aapke paise lautane mein late hai', hd: 'बैंक आपके पैसे लौटाने में लेट है' },
   ftWrongBackTitle: { en: 'Your money came back late', hi: 'Aapke paise der se wapas aaye', hd: 'आपके पैसे देर से वापस आए' },
@@ -341,6 +347,7 @@ export const UI = {
   },
   switched: { en: 'Okay, I will speak in English.', hi: 'Theek hai, ab main Hindi mein bolungi.', hd: 'ठीक है, अब मैं हिन्दी में बोलूँगी।' },
   bankFirstSay: { en: 'Before going to RBI, you must complain to the card company first.', hi: 'RBI se pehle, card company ko complaint karni hogi.', hd: 'RBI से पहले, कार्ड कंपनी को कंप्लेंट करनी होगी।' },
+  bankFirstSayAccount: { en: 'Before going to RBI, you must complain to the bank first.', hi: 'RBI se pehle, bank ko complaint karni hogi.', hd: 'RBI से पहले, बैंक को कंप्लेंट करनी होगी।' },
   // When an AI call fails or is slow: what went wrong, then what to do instead (see errorText in lib/api.js).
   errSlow: { en: "The network is slow, so the AI didn't answer in time.", hi: 'Network slow hai, isliye AI ne time par jawab nahi diya.', hd: 'नेटवर्क स्लो है, इसलिए AI ने टाइम पर जवाब नहीं दिया।' },
   errNetwork: { en: "Arzi can't reach the internet right now.", hi: 'Arzi abhi internet tak nahi pahunch pa rahi.', hd: 'अर्ज़ी अभी इंटरनेट तक नहीं पहुँच पा रही।' },
