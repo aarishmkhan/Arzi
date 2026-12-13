@@ -104,7 +104,7 @@ The AI is used for three jobs: **speech to text, pulling facts out of a story, a
 
 You can talk your way through every screen. Every button still works, and with no key the screens are exactly as before.
 
-- **A mic on every screen.** The verdict, rule check and Today screens have one too. Arzi ends each screen by saying what you can reply ("Bank ko letter likhein? 'Haan' boliye."). The same words are shown as chips under the mic ("Boliye: haan · dobara · peeche").
+- **A mic on every screen.** The verdict, rule check and Today screens have one too. Arzi ends each screen by saying what you can reply ("Complaint aage badhaayein? 'Haan' boliye."). The same words are shown as chips under the mic ("Boliye: haan · dobara · peeche").
 - **Go back and change an answer.** "Previous question" (or *peeche*) steps back through the questions, and "Your answers" (on the questions, under the verdict and on the rule check) reopens any of them with the earlier answer filled in. If the changed answer decides the verdict, the verdict is worked out again and shown again.
 - **Answers save themselves.** A spoken answer to a question is saved without a Save tap, and the next question follows. "You said: …" under the mic shows the exact words Arzi heard.
 - **When Arzi doesn't understand**, it gets more helpful each time:

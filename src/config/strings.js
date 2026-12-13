@@ -44,7 +44,7 @@ export const UI = {
   cmdGmail: { en: 'open Gmail', hi: 'Gmail kholo', hd: 'जीमेल खोलो' },
   cmdSent: { en: 'I have sent it', hi: 'maine bhej diya', hd: 'मैंने भेज दिया' },
   cmdNoReply: { en: 'no reply came', hi: 'koi jawab nahi aaya', hd: 'कोई जवाब नहीं आया' },
-  pVerdictGo: { en: "Shall I write the letter to the bank? Say 'yes'.", hi: "Bank ko letter likhein? 'Haan' boliye.", hd: "बैंक को लेटर लिखें? 'हाँ' बोलिए।" },
+  pVerdictGo: { en: "Should I continue with the complaint? Say 'yes'.", hi: "Complaint aage badhaayein? 'Haan' boliye.", hd: "कंप्लेंट आगे बढ़ाएँ? 'हाँ' बोलिए।" },
   pVerdictChoice: { en: "Write to the bank anyway? Say 'yes' or 'no'.", hi: "Phir bhi bank ko likhna hai? 'Haan' ya 'nahi' boliye.", hd: "फिर भी बैंक को लिखना है? 'हाँ' या 'नहीं' बोलिए।" },
   pVerdictEarly: { en: "Write to the bank now? Say 'yes' or 'no'.", hi: "Abhi bank ko likhna hai? 'Haan' ya 'nahi' boliye.", hd: "अभी बैंक को लिखना है? 'हाँ' या 'नहीं' बोलिए।" },
   pCheck: { en: "To hear what to do today, say 'yes'.", hi: "Aaj kya karna hai, sunne ke liye 'haan' boliye.", hd: "आज क्या करना है, सुनने के लिए 'हाँ' बोलिए।" },

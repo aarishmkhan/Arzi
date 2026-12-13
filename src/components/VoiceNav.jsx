@@ -20,7 +20,7 @@ export function SayChips({ chips, lang }) {
 
 /**
  * The mic for a screen that is otherwise only buttons (verdict, rule check, today): Arzi has just said
- * what to reply ("Bank ko letter likhein? 'Haan' boliye."), so "haan" / "nahi" do the screen's main and
+ * what to reply ("Complaint aage badhaayein? 'Haan' boliye."), so "haan" / "nahi" do the screen's main and
  * second action. Commands ("aage", "dobara", "peeche", "letter padho", …) work here like on every mic.
  * Without a speech-to-text key there is no mic, and the screen's buttons are all there is, as before.
  */
