@@ -196,19 +196,18 @@ export default function App() {
   sttReadyRef.current = sttReady;
   /**
    * Speak a line. opts.id links it to the <Spoken> text on screen; opts.then is the screen's spoken next
-   * step ("'Haan' boliye"), added only when there is a mic to answer with; opts.lead is said first
-   * (the echo of an answer), as its own audio so the line itself still plays from the prefetch cache.
+   * step ("'Haan' boliye"), added only when there is a mic to answer with.
    */
   const say = useCallback(
     (what, vars = {}, opts = {}) => {
-      const { id, then, lead } = opts;
+      const { id, then } = opts;
       const isKey = typeof what === 'string' && SAY[what];
       const obj = isKey ? SAY[what] : what;
       let text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
       if (then && sttReadyRef.current) text += ' ' + spoken(then, lang);
       if (!['err', 'warn', 'mic-help'].includes(id)) lastSay.current = [what, vars, opts];
       // id links the spoken line to the <Spoken> text on screen, for highlighting.
-      speak(text, info.ttsLang, { id: id || (isKey ? what : null), lead: lead ? spoken(lead, lang) : '' }).then((res) => {
+      speak(text, info.ttsLang, { id: id || (isKey ? what : null) }).then((res) => {
         if (res === 'novoice') flash(ui('noVoice', lang));
       });
     },

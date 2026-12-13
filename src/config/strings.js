@@ -57,8 +57,6 @@ export const UI = {
   },
   pOmb: { en: "Say 'read the letter' to hear it, or 'open Gmail' to keep a copy.", hi: "Sunne ke liye 'letter padho' boliye, copy rakhne ke liye 'Gmail kholo'.", hd: "सुनने के लिए 'लेटर पढ़ो' बोलिए, कॉपी रखने के लिए 'जीमेल खोलो'।" },
   letterIntroShort: { en: 'This is your complaint letter.', hi: 'Yeh aapka complaint letter hai.', hd: 'यह आपका कंप्लेंट लेटर है।' },
-  echo: { en: '{value}, noted.', hi: '{value}, theek hai.', hd: '{value}, ठीक है।' },
-  rupeesSpoken: { en: '{n} rupees', hi: '{n} rupaye', hd: '{n} रुपये' },
   micUnclear1: { en: "Sorry, I didn't catch that. Please say it again, a little shorter.", hi: 'Maaf kijiye, samajh nahi aaya. Ek baar aur boliye, thoda chhota.', hd: 'माफ़ कीजिए, समझ नहीं आया। एक बार और बोलिए, थोड़ा छोटा।' },
   micUnclear2: { en: 'Still not clear. Tap a button below, or type it instead.', hi: 'Abhi bhi samajh nahi aaya. Neeche button dabaiye, ya likh dijiye.', hd: 'अभी भी समझ नहीं आया। नीचे बटन दबाइए, या लिख दीजिए।' },
   micSilence: { en: "I didn't hear anything. Tap the mic and speak.", hi: 'Kuch sunaai nahi diya. Mic dabaakar boliye.', hd: 'कुछ सुनाई नहीं दिया। माइक दबाकर बोलिए।' },

@@ -11,7 +11,7 @@ import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
 import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
 import Icon from '../components/Icon.jsx';
-import { verdictFirst, verdictLook, pickOption, echoFor, previousQuestion, questionPosition, questionFor, DECISIVE_KEYS } from '../lib/flow.js';
+import { verdictFirst, verdictLook, pickOption, previousQuestion, questionPosition, questionFor, DECISIVE_KEYS } from '../lib/flow.js';
 import AnswerList, { displayValue as display } from '../components/AnswerList.jsx';
 import { SAY, pick } from '../config/strings.js';
 import { HowDecided } from './CheckToday.jsx';
@@ -343,7 +343,6 @@ export function Missing({ ctx }) {
   const [warn, setWarn] = useState(null);
   const [help, setHelp] = useState(false);
   const shown = useRef(''); // the question last put on screen (and spoken)
-  const echo = useRef(null); // said before the next question: "7 November, theek hai."
   const showHelp = () => {
     if (!q) return false;
     setHelp(true);
@@ -380,9 +379,7 @@ export function Missing({ ctx }) {
       setErr(null);
       setWarn(null);
       setHelp(false);
-      const e = echo.current;
-      echo.current = null;
-      say(q, {}, { id: 'q-' + key, lead: e });
+      say(q, {}, { id: 'q-' + key });
     }
   }, [key, q, go, say, showVerdict]);
 
@@ -410,7 +407,6 @@ export function Missing({ ctx }) {
       say(r.warn, {}, { id: 'warn' });
       return;
     }
-    echo.current = echoFor(q, r.value);
     // A changed answer that decides the verdict: show the verdict again, worked out with the new answer.
     const changedDecisive = revisit && DECISIVE_KEYS.has(key) && r.value !== c.facts[key];
     update({
@@ -423,7 +419,7 @@ export function Missing({ ctx }) {
       updateFacts({ paidInFull: true });
     } else updateFacts({ [key]: r.value });
   };
-  // A spoken answer is saved straight away (no Save tap), then echoed back before the next question.
+  // A spoken answer is saved straight away (no Save tap); "You said: …" under the mic shows what was heard.
   // Returning false tells the mic it was not a usable answer, so it re-asks (more helpfully each time).
   const onVoice = (tx) => {
     setErr(null);

@@ -44,24 +44,6 @@ test('normalizeCommand strips punctuation, filler and case', () => {
   assert.equal(normalizeCommand('G-mail kholo'), 'g mail kholo');
 });
 
-test('echo: Arzi says back what it understood, in English and Devanagari', async () => {
-  const { echoFor } = await import('../src/lib/flow.js');
-  const { QUESTIONS } = await import('../src/config/strings.js');
-  assert.deepEqual(echoFor({ type: 'bool' }, true), { en: 'Yes, noted.', hd: 'हाँ, ठीक है।' });
-  assert.deepEqual(echoFor({ type: 'bool' }, false), { en: 'No, noted.', hd: 'नहीं, ठीक है।' });
-  const d = echoFor({ type: 'date' }, '2026-11-07');
-  assert.match(d.en, /^7 November, noted\.$/);
-  assert.match(d.hd, /^7 नवंबर, ठीक है।$/);
-  assert.deepEqual(echoFor({ type: 'money' }, 1300), { en: '1300 rupees, noted.', hd: '1300 रुपये, ठीक है।' });
-  assert.deepEqual(echoFor({ type: 'last4' }, '4821'), { en: '4 8 2 1, noted.', hd: '4 8 2 1, ठीक है।' });
-  assert.deepEqual(echoFor({ type: 'text' }, 'Rahul Sharma'), { en: 'Rahul Sharma, noted.', hd: 'Rahul Sharma, ठीक है।' });
-  assert.deepEqual(echoFor({ type: 'text' }, '14, Gandhi Nagar, Lucknow, Uttar Pradesh 226001'), { en: 'Noted.', hd: 'ठीक है।' });
-  const choice = Object.values(QUESTIONS).find((q) => q.type === 'choice');
-  const o = choice.options[0];
-  assert.equal(echoFor(choice, o.value).hd, `${o.hd || o.hi}, ठीक है।`);
-  assert.equal(echoFor(choice, 'not-an-option'), null);
-});
-
 test('yesNo still reads haan / nahi in every script', async () => {
   const { yesNo } = await import('../src/lib/voiceCommands.js');
   for (const y of ['haan', 'Haan ji', 'हाँ', 'सही है', 'yes']) assert.equal(yesNo(y), true, y);
@@ -71,7 +53,7 @@ test('yesNo still reads haan / nahi in every script', async () => {
 
 test('every voice string exists in all three modes; Roman Hindi has no Devanagari', async () => {
   const { UI } = await import('../src/config/strings.js');
-  const keys = Object.keys(UI).filter((k) => /^(cmd|p[A-Z]|mic[A-Z]|say|youSaid|echo|rupeesSpoken|tap|whatToFix)/.test(k));
+  const keys = Object.keys(UI).filter((k) => /^(cmd|p[A-Z]|mic[A-Z]|say|youSaid|tap|whatToFix)/.test(k));
   assert.ok(keys.length >= 25, `${keys.length} voice strings`);
   for (const k of keys) {
     for (const l of ['en', 'hi', 'hd']) assert.ok(UI[k][l], `${k}.${l}`);

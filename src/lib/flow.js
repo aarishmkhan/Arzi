@@ -1,6 +1,6 @@
 // Small decisions about the path to the verdict, kept as plain functions so they can be tested.
-import { addDays, isISODate, todayISO, fmtDate } from '../../shared/dates.js';
-import { UI, QUESTIONS, fillText } from '../config/strings.js';
+import { addDays, isISODate, todayISO } from '../../shared/dates.js';
+import { QUESTIONS } from '../config/strings.js';
 import { complaintTypeOf } from '../../shared/engine.js';
 
 /** Story screen: one short nudge (not the greeting again) after this long with no answer and no tap. */
@@ -78,26 +78,6 @@ export function pickOption(q, text) {
       .find((o) => o?.match && new RegExp(`(?<![\\p{L}\\p{M}])(${o.match})`, 'iu').test(lower)) ||
     null
   );
-}
-
-/**
- * What Arzi says back after an answer, before the next question: "7 नवंबर, ठीक है।" It is spoken only
- * (the mic shows what was heard). Long answers like an address just get "ठीक है।".
- */
-export function echoFor(q, value) {
-  let en;
-  let hd;
-  if (q.type === 'bool') [en, hd] = value ? ['Yes', 'हाँ'] : ['No', 'नहीं'];
-  else if (q.type === 'choice') {
-    const o = q.options.find((x) => x.value === value);
-    if (!o) return null;
-    [en, hd] = [o.en, o.hd || o.hi];
-  } else if (q.type === 'date') [en, hd] = [fmtDate(value, 'enLong', { year: false }), fmtDate(value, 'deva', { year: false })];
-  else if (q.type === 'money') [en, hd] = [fillText(UI.rupeesSpoken.en, { n: Math.round(value) }), fillText(UI.rupeesSpoken.hd, { n: Math.round(value) })];
-  else if (/^\d+$/.test(String(value))) en = hd = String(value).split('').join(' '); // digit by digit: "4 8 2 1"
-  else if (String(value).length <= 40) en = hd = String(value);
-  else return { en: 'Noted.', hd: 'ठीक है।' };
-  return { en: fillText(UI.echo.en, { value: en }), hd: fillText(UI.echo.hd, { value: hd }) };
 }
 
 /** Answers that decide the verdict. Changing one after the verdict was shown shows the verdict again. */
