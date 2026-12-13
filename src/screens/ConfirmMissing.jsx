@@ -5,7 +5,7 @@ import { money, COMPLAINT_TYPES, complaintTypeOf } from '../../shared/engine.js'
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { digitGroups, prefetch } from '../lib/tts.js';
 import { extractFacts, errorText } from '../lib/api.js';
-import { checkField, spokenDigits, numberWordsToDigits, dayWordsToDigits, typedMobile, DIGIT_FIELDS } from '../../shared/numbers.js';
+import { checkField, spokenDigits, numberWordsToDigits, dayWordsToDigits, typedMobile, trimEndPunct, DIGIT_FIELDS } from '../../shared/numbers.js';
 import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
@@ -32,7 +32,8 @@ function fromSpeech(key, type, text, today) {
   if (DIGIT_FIELDS.has(key)) return spokenDigits(text);
   if (type === 'date') return findDates(dayWordsToDigits(numberWordsToDigits(text)), today)[0]?.iso || '';
   if (key === 'paymentRef' || key === 'bankComplaintNumber' || type === 'money') return numberWordsToDigits(text);
-  return text.replace(/[^\p{L}\p{M}\p{N} ,./-]/gu, '').trim();
+  const clean = text.replace(/[^\p{L}\p{M}\p{N} ,./-]/gu, '').trim();
+  return key === 'reliefSought' ? clean : trimEndPunct(clean); // "Rahul Sharma." → "Rahul Sharma"
 }
 
 /** The question for a key; account complaints get the bank (not card company) wording, failed transactions their own. */
