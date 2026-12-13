@@ -170,3 +170,17 @@ test('Docker passes the backup key through, and .env.example documents it withou
   const example = fs.readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   assert.match(example, /^GROQ_API_KEY=$/m);
 });
+
+test('start screen: the demo button shows only when live voice cannot work', async () => {
+  const { showDemoButton } = await import('../src/lib/connection.js');
+  const ok = { stt: { keySet: true, ok: true, provider: 'OpenAI', ms: 300 }, llm: { keySet: true, ok: true, provider: 'OpenAI', ms: 300 } };
+  assert.equal(showDemoButton({ stt: { keySet: false } }, null), true, 'no key (fresh clone): demo');
+  assert.equal(showDemoButton(null, null), true, 'health not loaded / server down: demo');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, null), false, 'key set, check not run yet: just the mic');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, 'checking'), false);
+  assert.equal(showDemoButton({ stt: { keySet: true } }, ok), false, 'everything works: just the mic');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, { ...ok, stt: { ...ok.stt, ok: false } }), true, 'speech down: demo');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, { ...ok, llm: { ...ok.llm, reason: 'key_rejected', ok: false } }), true, 'key rejected: demo');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, { ...ok, stt: { ...ok.stt, ms: 9000 } }), true, 'very slow: demo');
+  assert.equal(showDemoButton({ stt: { keySet: true } }, { error: 'network' }), true, 'check failed: demo');
+});

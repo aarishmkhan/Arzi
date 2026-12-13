@@ -38,7 +38,7 @@ docker compose up --build
 
 Open **http://localhost:3000** (Chrome recommended). No `.env` file and no API keys are needed.
 
-- **Demo dekhiye / Try a demo** runs a credit-card late-fee case end to end:
+- **Demo dekhiye / Try a demo** (on the start screen when there is no speech key, or when the connection check finds a problem; with working keys the start screen is just the mic) runs a credit-card late-fee case end to end:
   1. confirm the facts;
   2. verdict **red, "In your favour"**, citing RBI's rule;
   3. two questions;
@@ -228,7 +228,7 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 127 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 128 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.

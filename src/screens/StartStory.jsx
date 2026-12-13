@@ -9,7 +9,7 @@ import rulesBook from '../../shared/rules.json';
 import { evaluate } from '../../shared/engine.js';
 import { caseToday, showCountdown } from '../lib/flow.js';
 import { getCase, getCurrentId } from '../lib/storage.js';
-import { connLines } from '../lib/connection.js';
+import { connLines, showDemoButton } from '../lib/connection.js';
 import { AUTO_SEND_SECONDS, shouldAutoSend, STORY_NUDGE_MS } from '../lib/flow.js';
 
 function SoundCheck({ t, say }) {
@@ -102,10 +102,12 @@ export function Start({ ctx }) {
         </button>
       )}
       <div className="stack" style={{ gap: 6 }}>
-        <button type="button" className="btn big secondary" onClick={startDemo}>
-          <Icon name="play" size={18} />
-          {t('demo')}
-        </button>
+        {showDemoButton(health, ctx.conn) && (
+          <button type="button" className="btn big secondary" onClick={startDemo}>
+            <Icon name="play" size={18} />
+            {t('demo')}
+          </button>
+        )}
         <button type="button" className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => go('cases')}>
           <Icon name="folder" size={18} />
           {t('myCases')}
