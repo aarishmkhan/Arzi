@@ -1,0 +1,41 @@
+{
+  "note": "Where to send a complaint. Every address here was copied from the bank's or RBI's own website on the date in 'checked', from the page in 'source'. Never add or change an address from memory: open the official page, copy it, and update 'source' and 'checked'. 'account' is for bank-account, UPI, ATM and debit-card complaints; 'card' is for credit cards; 'form' is the bank's online complaint form when it takes no email; 'escalate' is the Nodal or Principal Nodal Officer, for when the first reply does not solve it.",
+  "checked": "2026-12-13",
+  "banks": {
+    "HDFC": {
+      "account": "support@hdfc.bank.in",
+      "card": "customerservices.cards@hdfc.bank.in",
+      "source": "https://www.hdfc.bank.in/contact-us/write-to-us",
+      "escalate": "Pnohdfcbank@hdfc.bank.in",
+      "escalateSource": "https://www.hdfc.bank.in/need-help/grievance-redressal"
+    },
+    "ICICI": {
+      "account": "customer.care@icicibank.com",
+      "card": "customer.care@icicibank.com",
+      "source": "https://www.icici.bank.in/complaint"
+    },
+    "SBI": {
+      "card": "customercare@sbicard.com",
+      "source": "https://www.sbicard.com/en/contact-us/personal.page"
+    },
+    "AXIS": {
+      "form": "https://application.axis.bank.in/webforms/axis-support/index.aspx?complaintpopup=y",
+      "source": "https://www.axis.bank.in/contact-us"
+    },
+    "KOTAK": {
+      "account": "customersupport@kotak.bank.in",
+      "card": "customersupport@kotak.bank.in",
+      "source": "https://www.kotak.bank.in/en/customer-service/grievance-redressal.html",
+      "escalate": "nodalofficer@kotak.com",
+      "escalateSource": "https://www.kotak.bank.in/en/customer-service/grievance-redressal.html"
+    }
+  },
+  "rbi": {
+    "portal": "https://cms.rbi.org.in",
+    "crpc": {
+      "en": "Centralized Receipt and Processing Centre (CRPC), 4th Floor, Reserve Bank of India, Central Vista, Sector 17, Chandigarh - 160 017",
+      "hd": "केंद्रीकृत प्राप्ति और प्रसंस्करण केंद्र (सीआरपीसी), चौथी मंज़िल, भारतीय रिज़र्व बैंक, सेंट्रल विस्टा, सेक्टर 17, चंडीगढ़ - 160 017"
+    },
+    "source": "https://cms.rbi.org.in/cms/assets/Documents/CRPC_Address_English.pdf"
+  }
+}

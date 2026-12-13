@@ -106,6 +106,42 @@ export const UI = {
   copy: { en: 'Copy', hi: 'Copy kariye', hd: 'कॉपी करिए' },
   copied: { en: 'Copied', hi: 'Copy ho gaya', hd: 'कॉपी हो गया' },
   share: { en: 'Share', hi: 'Share kariye', hd: 'शेयर करिए' },
+  email: { en: 'Email', hi: 'Email kariye', hd: 'ईमेल करिए' },
+  emailNote: {
+    en: 'Opening your email app with the letter. Check who it goes to, then send it yourself. The letter is copied too, in case it does not fill in.',
+    hi: 'Aapka email app letter ke saath khul raha hai. Kisko ja raha hai dekh lijiye, phir khud bhejiye. Letter copy bhi ho gaya hai, agar na bhare to paste kar dijiye.',
+    hd: 'आपका ईमेल ऐप लेटर के साथ खुल रहा है। किसको जा रहा है देख लीजिए, फिर ख़ुद भेजिए। लेटर कॉपी भी हो गया है, अगर न भरे तो पेस्ट कर दीजिए।',
+  },
+  sendTo: { en: 'Send to', hi: 'Kisko bhejna hai', hd: 'किसको भेजना है' },
+  sendToFrom: {
+    en: "{issuer}'s complaint email, from its own website (checked {date}).",
+    hi: '{issuer} ka complaint email, unki apni website se ({date} ko dekha).',
+    hd: '{issuer} का कंप्लेंट ईमेल, उनकी अपनी वेबसाइट से ({date} को देखा)।',
+  },
+  sendToNone: {
+    en: "Type the bank's complaint email here. You will find it on your {statement} or the bank's website.",
+    hi: 'Bank ka complaint email yahan likhiye. Yeh aapke {statement} ya bank ki website par milega.',
+    hd: 'बैंक का कंप्लेंट ईमेल यहाँ लिखिए। यह आपके {statement} या बैंक की वेबसाइट पर मिलेगा।',
+  },
+  sendToForm: {
+    en: '{issuer} takes complaints through its online form, not by email. Copy the letter and paste it into the form.',
+    hi: '{issuer} complaint email se nahi, apne online form se leta hai. Letter copy karke form mein paste kariye.',
+    hd: '{issuer} कंप्लेंट ईमेल से नहीं, अपने ऑनलाइन फ़ॉर्म से लेता है। लेटर कॉपी करके फ़ॉर्म में पेस्ट करिए।',
+  },
+  openForm: { en: 'Open the complaint form', hi: 'Complaint form kholiye', hd: 'कंप्लेंट फ़ॉर्म खोलिए' },
+  sendToEscalate: {
+    en: 'Not solved after their reply? Write to the Nodal Officer: {email}',
+    hi: 'Jawab ke baad bhi hal nahi hua? Nodal Officer ko likhiye: {email}',
+    hd: 'जवाब के बाद भी हल नहीं हुआ? नोडल ऑफ़िसर को लिखिए: {email}',
+  },
+  sendToOmb: {
+    en: 'Optional: your own email, to keep a copy. The RBI takes the complaint on its portal below, or by post.',
+    hi: 'Chahein to apna email, copy rakhne ke liye. RBI complaint neeche diye portal par leta hai, ya daak se.',
+    hd: 'चाहें तो अपना ईमेल, कॉपी रखने के लिए। RBI कंप्लेंट नीचे दिए पोर्टल पर लेता है, या डाक से।',
+  },
+  sendToBad: { en: 'This does not look like an email address yet.', hi: 'Yeh abhi email address jaisa nahi lagta.', hd: 'यह अभी ईमेल पते जैसा नहीं लगता।' },
+  source: { en: 'Source', hi: 'Source', hd: 'स्रोत' },
+  crpcTitle: { en: 'By post, to the RBI:', hi: 'Daak se, RBI ko:', hd: 'डाक से, RBI को:' },
   sendHowTitle: { en: 'How to send this letter', hi: 'Yeh letter kaise bhejein', hd: 'यह लेटर कैसे भेजें' },
   sendHowBody: {
     // {statement} and {docs} depend on the complaint (shared/templates.js documentsFor): a late fee needs the

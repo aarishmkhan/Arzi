@@ -3,6 +3,7 @@ import { onSpeakingChange, isSpeaking, stop, onSpokenChange, currentSpoken, spli
 import { ui, pick, PILLS, fillText } from '../config/strings.js';
 import { countdown } from '../lib/flow.js';
 import Icon from './Icon.jsx';
+import { mailtoHref } from '../lib/email.js';
 
 /**
  * How a status looks. For the rules that decide a case (late fee, failed transaction) the engine's
@@ -36,19 +37,27 @@ export function SpeakButton({ lang, onSpeak }) {
   );
 }
 
-export function CopyShare({ text, title, lang }) {
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+/**
+ * Copy, Email and Share for a letter. Email is a plain mailto: link, so the user's own email app opens with
+ * the subject and letter filled in; the letter is copied as well, for apps that cut long links short.
+ */
+export function CopyShare({ text, title, lang, to = '', onEmail }) {
   const [done, setDone] = useState(false);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await writeClipboard(text);
     setDone(true);
     setTimeout(() => setDone(false), 1500);
   }
@@ -69,6 +78,10 @@ export function CopyShare({ text, title, lang }) {
         <Icon name={done ? 'check' : 'copy'} size={18} />
         {done ? ui('copied', lang) : ui('copy', lang)}
       </button>
+      <a className="btn sm secondary" href={mailtoHref(text, title, to)} onClick={() => (writeClipboard(text), onEmail?.())}>
+        <Icon name="mail" size={18} />
+        {ui('email', lang)}
+      </a>
       <button type="button" className="btn sm secondary" onClick={share}>
         <Icon name="share" size={18} />
         {ui('share', lang)}

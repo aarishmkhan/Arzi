@@ -173,6 +173,9 @@ The Round 2 submission is tagged `round2-submission`. See everything since with 
 | #8 | **Second rulebook: failed UPI, card, ATM and IMPS transactions**, with compensation worked out in code |
 | #9 | **"How Arzi decided"**: the facts, the dated rule, the arithmetic, and AI vs Arzi's code |
 | #10 | **Groq speech-to-text backup** when OpenAI fails or is slow |
+| #12 | **Streamlined UI**: one line through the stages, a big mic, a full-width verdict, line icons, bundled fonts |
+| #13 | **Hosting on Vercel**, so the mic works on a phone over HTTPS |
+| #14 | **Email the letter** to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
 
 ---
 
@@ -200,7 +203,7 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 108 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 115 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.
@@ -226,7 +229,8 @@ Phones only allow the mic on an HTTPS page, and Vercel provides one. Import this
 server/            Express: serves the app; /api routes (keys from env only); prompts; speech-to-text backup
 shared/            Plain code, used by both the server and the browser:
                    rules.json, engine.js, dates.js, parse.js, numbers.js, route.js,
-                   mask.js, templates.js, draftCheck.js, reminders.js, banks.json, demoCase.js
+                   mask.js, templates.js, draftCheck.js, reminders.js, banks.json, demoCase.js,
+                   contacts.json + contacts.js (verified complaint addresses, with sources)
 src/               React screens, the mic, voice (cloud and browser), "How Arzi decided" (lib/trace.js), localStorage cases
 tests/             node --test
 ```
