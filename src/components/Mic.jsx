@@ -5,6 +5,7 @@ import { langInfo } from '../config/languages.js';
 import { holdSpeech } from '../lib/tts.js';
 import { detectSpokenLanguage } from '../lib/langDetect.js';
 import { runCommand } from '../lib/voiceCommands.js';
+import Icon from './Icon.jsx';
 
 // Microphone. Works two ways:
 //   - hold to talk: press, speak, release;
@@ -221,7 +222,7 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStar
       <button
         type="button"
         className={`mic ${state === 'rec' ? 'rec' : ''} ${!sttReady ? 'off' : ''}`}
-        style={compact ? { width: 72, height: 72, fontSize: '1.6rem' } : undefined}
+        style={compact ? { width: 72, height: 72, fontSize: '1.6rem', boxShadow: state === 'rec' ? undefined : '0 0 0 8px var(--blue-soft)' } : undefined}
         aria-label={label}
         aria-pressed={state === 'rec'}
         disabled={state === 'busy'}
@@ -232,7 +233,7 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStar
         onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && !e.repeat && onDown(e)}
         onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && onUp(e)}
       >
-        {state === 'busy' ? '…' : state === 'rec' ? '■' : '🎙'}
+        {state === 'busy' ? '…' : <Icon name={state === 'rec' ? 'stop' : 'mic'} size={compact ? 30 : 52} stroke={state === 'rec' ? 2.6 : 2} />}
       </button>
       {state === 'rec' && (
         <div className="meter" aria-hidden="true">

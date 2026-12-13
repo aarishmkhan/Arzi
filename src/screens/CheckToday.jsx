@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { StatusPill, SpeakButton, Spoken, useSpokenNow } from '../components/bits.jsx';
+import { StatusPill, SpeakButton, Spoken, useSpokenNow, toneOf } from '../components/bits.jsx';
+import Icon from '../components/Icon.jsx';
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
 import { reminderEvents, buildICS, REMINDER_TEXT } from '../../shared/reminders.js';
@@ -11,14 +12,15 @@ function RuleCard({ r, ctx, speaking }) {
   const { t, L, lang } = ctx;
   const [open, setOpen] = useState(false);
   return (
-    <div className={`card rule ${r.status} ${speaking ? 'speaking-block' : ''}`}>
-      <div className="row">
+    <div className={`card rule tone-${toneOf(r.status, r.check)} ${speaking ? 'speaking-block' : ''}`}>
+      <div>
         <StatusPill status={r.status} lang={lang} check={r.check} />
-        <h3 className="spacer">{L(r.title)}</h3>
       </div>
-      <div style={{ marginTop: 6 }}>{L(r.message)}</div>
-      <button className="linkish small" style={{ marginTop: 6 }} onClick={() => setOpen(!open)}>
-        {open ? '▾' : '▸'} {t('ruleAndSource')}
+      <h3>{L(r.title)}</h3>
+      <div>{L(r.message)}</div>
+      <button className="linkish small" style={{ alignSelf: 'flex-start' }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('ruleAndSource')}
+        <Icon name="down" size={16} stroke={2.4} style={{ transform: open ? 'rotate(180deg)' : 'none' }} />
       </button>
       {open && (
         <div className="small" style={{ marginTop: 6 }}>
@@ -41,7 +43,8 @@ export function HowDecided({ ctx, open = false }) {
   return (
     <details className="card how small" data-how open={open || undefined}>
       <summary>
-        <b>🔍 {t('traceTitle')}</b>
+        <Icon name="search" size={20} />
+        <b>{t('traceTitle')}</b>
       </summary>
       {tr.facts.length > 0 && (
         <>
@@ -135,7 +138,8 @@ export function Checklist({ ctx }) {
         </details>
       )}
       <button className="btn big" onClick={() => go(ev.step === 'ombudsman' || ev.step === 'wait' ? 'omb' : 'today')}>
-        {t('todayTitle')} →
+        {t('todayTitle')}
+        <Icon name="next" size={20} stroke={2.4} />
       </button>
     </>
   );
@@ -191,7 +195,8 @@ export function Reminders({ ev, ctx, top = 12 }) {
   return (
     <div className="stack" style={{ gap: 6, marginTop: top }}>
       <button className="btn secondary" data-reminders onClick={save}>
-        📅 {t('remindBtn')}
+        <Icon name="calendar" size={20} />
+        {t('remindBtn')}
       </button>
       <div className="small muted">
         {fillText(t('remindOn'), { dates: events.map((e) => date(e.date, true)).join(', ') })}
@@ -236,25 +241,27 @@ export function Today({ ctx }) {
 
   return (
     <>
-      <div className="row">
-        <h2 className="spacer">{t('todayTitle')}</h2>
-        <button className="speak" data-keep-speech onClick={line}>
-          🔊
+      <div className="row" style={{ flexWrap: 'nowrap' }}>
+        <div className="eyebrow spacer">{t('todayTitle')}</div>
+        <button className="speak" data-keep-speech aria-label={t('readAloud')} onClick={line}>
+          <Icon name="speaker" size={18} />
         </button>
       </div>
-      <div className="card today stack">
-        <Spoken id={ev.step === 'complain' ? 'todayComplain' : ev.step === 'wait' ? 'todayWait' : 'todayOther'} as="div" style={{ fontSize: '1.15rem', fontWeight: 800 }} text={head} />
-        {sub && <div className="muted">{sub}</div>}
+      <div className="today stack">
+        <Spoken id={ev.step === 'complain' ? 'todayComplain' : ev.step === 'wait' ? 'todayWait' : 'todayOther'} as="div" className="today-head" text={head} />
+        {sub && <div className="lede">{sub}</div>}
       </div>
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
       <Timeline ev={ev} ctx={ctx} />
       {ev.step === 'complain' || ev.step === 'wait' ? (
         <button className="btn big" onClick={() => go('letter')}>
-          {t('seeLetter')} →
+          {t('seeLetter')}
+          <Icon name="next" size={20} stroke={2.4} />
         </button>
       ) : (
         <button className="btn big" onClick={() => go('omb')}>
-          {t('ombTitle')} →
+          {t('ombTitle')}
+          <Icon name="next" size={20} stroke={2.4} />
         </button>
       )}
     </>

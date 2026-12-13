@@ -2,11 +2,27 @@ import { useEffect, useState } from 'react';
 import { onSpeakingChange, isSpeaking, stop, onSpokenChange, currentSpoken, splitSentences } from '../lib/tts.js';
 import { ui, pick, PILLS, fillText } from '../config/strings.js';
 import { countdown } from '../lib/flow.js';
+import Icon from './Icon.jsx';
+
+/**
+ * How a status looks. For the rules that decide a case (late fee, failed transaction) the engine's
+ * "red" means the bank broke the rule, which is good news for the user: it is shown as "favour" (green).
+ */
+export function toneOf(status, check) {
+  if (check === 'lateFee' || check === 'failedTxn') return { red: 'favour', green: 'neutral', amber: 'amber', grey: 'grey' }[status] || status;
+  return status;
+}
 
 /** Status label. For the late-fee rule it says whose favour the rule is in. */
 export function StatusPill({ status, lang, check }) {
   const set = PILLS[check] || PILLS.default;
-  return <span className={`pill ${status}`}>{pick(set[status] || { en: status }, lang)}</span>;
+  const tone = toneOf(status, check);
+  return (
+    <span className={`pill ${tone}`}>
+      {tone === 'favour' && <Icon name="check" size={14} stroke={3} />}
+      {pick(set[status] || { en: status }, lang)}
+    </span>
+  );
 }
 
 export function SpeakButton({ lang, onSpeak }) {
@@ -14,6 +30,7 @@ export function SpeakButton({ lang, onSpeak }) {
   useEffect(() => onSpeakingChange(setOn), []);
   return (
     <button type="button" className="speak" data-keep-speech onClick={() => (on ? stop() : onSpeak())}>
+      <Icon name={on ? 'stop' : 'speaker'} size={18} />
       {on ? ui('stop', lang) : ui('readAloud', lang)}
     </button>
   );
@@ -48,8 +65,14 @@ export function CopyShare({ text, title, lang }) {
   }
   return (
     <div className="row">
-      <button type="button" className="btn sm secondary" onClick={copy}>{done ? '✓ ' + ui('copied', lang) : ui('copy', lang)}</button>
-      <button type="button" className="btn sm secondary" onClick={share}>{ui('share', lang)}</button>
+      <button type="button" className="btn sm secondary" onClick={copy}>
+        <Icon name={done ? 'check' : 'copy'} size={18} />
+        {done ? ui('copied', lang) : ui('copy', lang)}
+      </button>
+      <button type="button" className="btn sm secondary" onClick={share}>
+        <Icon name="share" size={18} />
+        {ui('share', lang)}
+      </button>
     </div>
   );
 }
@@ -64,10 +87,10 @@ export const STAGE_OF = { story: 0, confirm: 0, missing: 0, check: 1, today: 2, 
 export function Progress({ stage, lang }) {
   const names = ['stageStory', 'stageCheck', 'stageAct'];
   return (
-    <ol className="stages" aria-label="Progress">
+    <ol className="stages" aria-label="Progress" style={{ '--p': stage }}>
       {names.map((k, i) => (
         <li key={k} className={i < stage ? 'done' : i === stage ? 'now' : ''} aria-current={i === stage ? 'step' : undefined}>
-          <span className="dot">{i < stage ? '✓' : i + 1}</span>
+          <span className="dot" aria-hidden="true" />
           <span className="name">{ui(k, lang)}</span>
         </li>
       ))}
@@ -133,7 +156,8 @@ export function Countdown({ ev, t, date }) {
   const tone = cd.key === 'cdClosed' ? 'grey' : cd.urgent ? 'red' : cd.key === 'cdComplain' ? 'amber' : 'brand';
   return (
     <div className={`countdown ${tone}`} data-countdown>
-      ⏳ {fillText(t(cd.key), { n: cd.n, date: cd.date ? date(cd.date, true) : '' })}
+      <Icon name="clock" size={18} />
+      <span>{fillText(t(cd.key), { n: cd.n, date: cd.date ? date(cd.date, true) : '' })}</span>
     </div>
   );
 }

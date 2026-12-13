@@ -7,6 +7,7 @@ import { checkField, typedMobile } from '../../shared/numbers.js';
 import { routeDetails } from '../../shared/route.js';
 import { maskSensitive } from '../../shared/mask.js';
 import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow, Countdown } from '../components/bits.jsx';
+import Icon from '../components/Icon.jsx';
 import { caseToday, showCountdown } from '../lib/flow.js';
 import Mic from '../components/Mic.jsx';
 import { Timeline, Reminders } from './CheckToday.jsx';
@@ -95,9 +96,8 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
           <button className={tab === 'hi' ? 'on' : ''} onClick={() => (setTab('hi'), setEditing(false))}>{t('hindi')}</button>
         </div>
       )}
-      <div className="row">
+      <div className="letter-actions">
         <SpeakButton lang={lang} onSpeak={readAloud} />
-        <span className="spacer" />
         <CopyShare text={shown} title={tpl.en.subject} lang={lang} />
       </div>
       {editing ? (
@@ -113,7 +113,10 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
       <div className="small muted">{edited ? t('editedNote') : aiFresh ? t('aiNote') : t('templateNote')}</div>
       {!editing && (
         <div className="row">
-          <button className="btn sm secondary" onClick={() => (setDraft(shown), setEditing(true))}>{t('editLetter')}</button>
+          <button className="btn sm secondary" onClick={() => (setDraft(shown), setEditing(true))}>
+            <Icon name="edit" size={16} />
+            {t('editLetter')}
+          </button>
           {edited && <button className="btn sm ghost" onClick={resetEdit}>{t('resetLetter')}</button>}
         </div>
       )}
@@ -125,9 +128,11 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
             <textarea style={{ minHeight: 60 }} value={change} placeholder={t('changePlaceholder')} onChange={(e) => setChange(e.target.value)} />
             <div className="row">
               <button className="btn sm" disabled={busy || !change.trim()} onClick={() => redraft(change.trim())}>
+                <Icon name="sparkle" size={16} />
                 {busy ? t('aiDrafting') : t('applyChange')}
               </button>
               <button className="btn sm secondary" disabled={busy} onClick={() => redraft()}>
+                <Icon name="sparkle" size={16} />
                 {t('aiDraft')}
               </button>
             </div>
@@ -172,25 +177,28 @@ export function Letter({ ctx }) {
     <>
       <h2>{t('letterTitle')}</h2>
       <Spoken id="letterIntro" as="p" className="spoken-line small" text={t('letterIntro')} />
+      {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
+      <LetterView ctx={ctx} kind="bank" hint={t('noReplyHint')} />
       {!c.facts.complainedToBank && (
-        <div className="card stack" style={{ gap: 6 }}>
-          <h3>📮 {t('sendHowTitle')}</h3>
-          <div className="small" style={{ whiteSpace: 'pre-line' }}>
+        <details className="card how" data-send-how>
+          <summary>
+            <Icon name="mail" size={20} />
+            <b>{t('sendHowTitle')}</b>
+          </summary>
+          <div className="small" style={{ whiteSpace: 'pre-line', marginTop: 10 }}>
             {(() => {
               const docs = documentsFor(c.facts);
               const sep = lang === 'en' ? '; ' : ', ';
               return fillText(L(UI.sendHowBody), { issuer, statement: L(docs.statement), docs: (lang === 'en' ? docs.en : lang === 'hd' ? docs.hd : docs.hi).join(sep) });
             })()}
           </div>
-        </div>
+        </details>
       )}
-      {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
-      <LetterView ctx={ctx} kind="bank" hint={t('noReplyHint')} />
       <div className="card stack">
         <h3>{t('sentTitle')}</h3>
         {c.facts.complainedToBank ? (
           <div className="small">
-            ✓ {t('sentOn')} {date(c.facts.bankComplaintDate, true)}
+            <span className="tick">✓</span> {t('sentOn')} {date(c.facts.bankComplaintDate, true)}
             {c.facts.bankComplaintNumber ? ` · #${c.facts.bankComplaintNumber}` : ''}
           </div>
         ) : (
@@ -203,7 +211,10 @@ export function Letter({ ctx }) {
               {t('complaintDate')}
               <input type="date" value={sentDate} max={today} onChange={(e) => setSentDate(e.target.value)} />
             </label>
-            <button className="btn secondary" onClick={() => markSent({ number: num.trim(), date: sentDate })}>✓ {t('markSent')}</button>
+            <button className="btn big" onClick={() => markSent({ number: num.trim(), date: sentDate })}>
+              <Icon name="check" size={22} stroke={2.6} />
+              {t('markSent')}
+            </button>
           </>
         )}
       </div>
@@ -212,10 +223,14 @@ export function Letter({ ctx }) {
           <Reminders ev={ev} ctx={ctx} top={0} />
         </div>
       )}
-      <button className="btn big accent" onClick={simulate31}>{t('simulate')}</button>
+      <button className="btn big secondary" onClick={simulate31}>
+        <Icon name="forward" size={18} />
+        {t('simulate')}
+      </button>
       {ev.step === 'wait' && (
         <button className="btn ghost" onClick={() => go('today')}>
-          {t('timeline')} →
+          {t('timeline')}
+          <Icon name="next" size={18} stroke={2.4} />
         </button>
       )}
     </>
@@ -267,7 +282,7 @@ function DetailsCard({ keys, ctx }) {
         <div className="stack" style={{ gap: 4 }}>
           <div className="small muted">{t('detailsVoiceHint')}</div>
           <Mic lang={lang} sttReady compact roman onLangHint={onLangHint} onText={onVoice} />
-          {heard && <div className="small">🗣 {heard}</div>}
+          {heard && <div className="small muted">“{heard}”</div>}
         </div>
       )}
       {shown.map((k) => (
@@ -348,7 +363,10 @@ export function Ombudsman({ ctx }) {
           <div className="small muted">{t('noReplyHint')}</div>
           {ctx.sttReady && <Mic lang={lang} sttReady compact onLangHint={ctx.onLangHint} onText={() => ctx.flash(t('noReplyHint'))} />}
         </div>
-        <button className="btn big accent" onClick={simulate31}>{t('simulate')}</button>
+        <button className="btn big secondary" onClick={simulate31}>
+          <Icon name="forward" size={18} />
+          {t('simulate')}
+        </button>
       </>
     );
 
@@ -380,7 +398,8 @@ export function Ombudsman({ ctx }) {
       {(need.length > 0 || detailsOpen.current) && <DetailsCard keys={need} ctx={ctx} />}
       <LetterView ctx={ctx} kind="omb" micOn={need.length === 0} />
       <a className="btn big" href="https://cms.rbi.org.in" target="_blank" rel="noreferrer" style={{ textAlign: 'center', textDecoration: 'none' }}>
-        {t('openCms')} ↗
+        {t('openCms')}
+        <Icon name="external" size={18} />
       </a>
       <Timeline ev={ev} ctx={ctx} />
     </>
