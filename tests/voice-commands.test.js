@@ -85,3 +85,17 @@ test('every chip a screen shows is a phrase the matcher understands', async () =
   const expect = { cmdNext: 'next', cmdBack: 'back', cmdRepeat: 'repeat', cmdHelp: 'help', cmdSkip: 'skip', cmdRead: 'readLetter', cmdGmail: 'gmail', cmdSent: 'sent', cmdNoReply: 'noReply' };
   for (const [k, cmd] of Object.entries(expect)) for (const l of ['en', 'hi', 'hd']) assert.equal(matchCommand(UI[k][l]), cmd, `${k}.${l} = ${UI[k][l]}`);
 });
+
+test('previous question: back through the answered ones, then off the screen', async () => {
+  const { previousQuestion, questionPosition, DECISIVE_KEYS } = await import('../src/lib/flow.js');
+  const asked = ['dueDate', 'cardLast4', 'name'];
+  assert.equal(previousQuestion(asked, 'mobile'), 'name', 'a new question: back to the last answered');
+  assert.equal(previousQuestion(asked, 'name'), 'cardLast4', 'asked again: one further back');
+  assert.equal(previousQuestion(asked, 'dueDate'), null, 'the first question: nothing before it');
+  assert.equal(previousQuestion([], 'name'), null);
+  assert.deepEqual(questionPosition(asked, ['mobile', 'address'], 'mobile'), { n: 4, total: 5 });
+  assert.deepEqual(questionPosition(asked, ['mobile', 'address'], 'cardLast4'), { n: 2, total: 5 });
+  assert.deepEqual(questionPosition([], [], undefined), { n: 1, total: 1 });
+  for (const k of ['dueDate', 'paymentDate', 'lateFee', 'paidInFull', 'txnChannel', 'moneyBack']) assert.ok(DECISIVE_KEYS.has(k), k);
+  assert.ok(!DECISIVE_KEYS.has('name') && !DECISIVE_KEYS.has('cardLast4'));
+});

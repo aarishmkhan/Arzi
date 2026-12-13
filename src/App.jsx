@@ -153,6 +153,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Leaving the questions (back, home, anywhere) cancels changing an earlier answer.
+  useEffect(() => {
+    if (screen !== 'missing' && c?.revisit) update({ revisit: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   // Arzi stops talking as soon as the user types or taps something.
   useEffect(() => {
     const quiet = (e) => {

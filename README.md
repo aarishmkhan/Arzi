@@ -105,6 +105,7 @@ The AI is used for three jobs: **speech to text, pulling facts out of a story, a
 You can talk your way through every screen. Every button still works, and with no key the screens are exactly as before.
 
 - **A mic on every screen.** The verdict, rule check and Today screens have one too. Arzi ends each screen by saying what you can reply ("Bank ko letter likhein? 'Haan' boliye."). The same words are shown as chips under the mic ("Boliye: haan · dobara · peeche").
+- **Go back and change an answer.** "Previous question" (or *peeche*) steps back through the questions, and "Your answers" (on the questions, under the verdict and on the rule check) reopens any of them with the earlier answer filled in. If the changed answer decides the verdict, the verdict is worked out again and shown again.
 - **Answers save themselves.** A spoken answer to a question is saved without a Save tap. Arzi says back what it understood before the next question: "7 नवंबर, ठीक है। …". "You said: …" under the mic shows the exact words it heard.
 - **When Arzi doesn't understand**, it gets more helpful each time:
   - first miss: "say it again, a little shorter";
@@ -199,7 +200,7 @@ The Round 2 submission is tagged `round2-submission`. See everything since with 
 | #13 | **Hosting on Vercel**, so the mic works on a phone over HTTPS |
 | #14 | **Email the letter through Gmail** (the app on a phone, the website on a computer) to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
 | #15 | **No full stop** at the end of spoken names and bank names |
-| #16 | **Talk your way through every screen**: a mic and a spoken next step on every screen, voice commands, answers echoed back, a re-ask ladder |
+| #16 | **Talk your way through every screen**: a mic and a spoken next step on every screen, voice commands, answers echoed back, a re-ask ladder; go back and change any earlier answer |
 
 ---
 
@@ -227,7 +228,7 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 127 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 128 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.

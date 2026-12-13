@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StatusPill, SpeakButton, Spoken, useSpokenNow, toneOf } from '../components/bits.jsx';
 import Icon from '../components/Icon.jsx';
 import VoiceNav from '../components/VoiceNav.jsx';
+import AnswerList from '../components/AnswerList.jsx';
 import { useVoiceActions } from '../lib/voiceCommands.js';
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
@@ -84,7 +85,10 @@ export function Checklist({ ctx }) {
   const { t, L, lang, ev, say, go } = ctx;
   const spoke = useRef(false);
   const next = () => go(ev.step === 'ombudsman' || ev.step === 'wait' ? 'omb' : 'today');
-  useVoiceActions({ next });
+  // Change an earlier answer: back to the questions with that one asked again.
+  const asked = ctx.c?.asked || [];
+  const change = (k) => (ctx.update({ revisit: k }), go('missing'));
+  useVoiceActions({ next, back: () => (asked.length ? change(asked[asked.length - 1]) : false) });
   const results = [...ev.results].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   // The deciding rule (late fee, or failed transaction) is the one read aloud.
   const late = ev.results.find((r) => r.check === 'lateFee' || r.check === 'failedTxn');
@@ -127,6 +131,7 @@ export function Checklist({ ctx }) {
         ))}
       </div>
       <HowDecided ctx={ctx} />
+      <AnswerList ctx={ctx} asked={asked} onPick={change} />
       {ev.superseded.length > 0 && (
         <details className="card small">
           <summary>
