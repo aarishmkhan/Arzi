@@ -191,10 +191,20 @@ export function findPin(address) {
  * Returns { ok: true, value } or { ok: false, error: {en, hi, hd} }.
  * Some checks only warn: { ok: true, value, warn: {en, hi, hd} }.
  */
+/**
+ * Speech-to-text ends sentences with a full stop (or a Hindi danda): "Rahul Sharma." / "HDFC Bank।".
+ * Short answers (a name, a bank, an address, a number) should not keep it. Sentence answers keep theirs.
+ */
+export function trimEndPunct(text) {
+  return String(text ?? '').replace(/[\s.।॥!?,;:]+$/u, '');
+}
+const SENTENCE_FIELDS = new Set(['reliefSought', 'storySummary']);
+
 export function checkField(key, input, { today } = {}) {
   if (input == null) return { ok: true, value: input };
   if (typeof input === 'boolean' || typeof input === 'number') return { ok: true, value: input };
-  const s = String(input).trim();
+  const raw = String(input).trim();
+  const s = SENTENCE_FIELDS.has(key) ? raw : trimEndPunct(raw);
   switch (key) {
     case 'cardLast4': {
       const d = spokenDigits(s);
