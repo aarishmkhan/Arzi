@@ -106,11 +106,11 @@ export const UI = {
   copy: { en: 'Copy', hi: 'Copy kariye', hd: 'कॉपी करिए' },
   copied: { en: 'Copied', hi: 'Copy ho gaya', hd: 'कॉपी हो गया' },
   share: { en: 'Share', hi: 'Share kariye', hd: 'शेयर करिए' },
-  email: { en: 'Email', hi: 'Email kariye', hd: 'ईमेल करिए' },
+  email: { en: 'Gmail', hi: 'Gmail', hd: 'जीमेल' },
   emailNote: {
-    en: 'Opening your email app with the letter. Check who it goes to, then send it yourself. The letter is copied too, in case it does not fill in.',
-    hi: 'Aapka email app letter ke saath khul raha hai. Kisko ja raha hai dekh lijiye, phir khud bhejiye. Letter copy bhi ho gaya hai, agar na bhare to paste kar dijiye.',
-    hd: 'आपका ईमेल ऐप लेटर के साथ खुल रहा है। किसको जा रहा है देख लीजिए, फिर ख़ुद भेजिए। लेटर कॉपी भी हो गया है, अगर न भरे तो पेस्ट कर दीजिए।',
+    en: 'Opening Gmail with the letter. Check who it goes to, then send it yourself. The letter is copied too, in case it does not fill in.',
+    hi: 'Gmail letter ke saath khul raha hai. Kisko ja raha hai dekh lijiye, phir khud bhejiye. Letter copy bhi ho gaya hai, agar na bhare to paste kar dijiye.',
+    hd: 'Gmail लेटर के साथ खुल रहा है। किसको जा रहा है देख लीजिए, फिर ख़ुद भेजिए। लेटर कॉपी भी हो गया है, अगर न भरे तो पेस्ट कर दीजिए।',
   },
   sendTo: { en: 'Send to', hi: 'Kisko bhejna hai', hd: 'किसको भेजना है' },
   sendToFrom: {

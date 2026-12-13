@@ -175,7 +175,7 @@ The Round 2 submission is tagged `round2-submission`. See everything since with 
 | #10 | **Groq speech-to-text backup** when OpenAI fails or is slow |
 | #12 | **Streamlined UI**: one line through the stages, a big mic, a full-width verdict, line icons, bundled fonts |
 | #13 | **Hosting on Vercel**, so the mic works on a phone over HTTPS |
-| #14 | **Email the letter** to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
+| #14 | **Email the letter through Gmail** (the app on a phone, the website on a computer) to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
 
 ---
 
@@ -203,7 +203,7 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 115 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 117 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.

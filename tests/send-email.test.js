@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bankContact, cleanEmail } from '../shared/contacts.js';
-import { mailtoHref, emailSubject } from '../src/lib/email.js';
+import { mailtoHref, emailSubject, gmailLinks, deviceKind } from '../src/lib/email.js';
 import { bankComplaint } from '../shared/templates.js';
 import { evaluate } from '../shared/engine.js';
 import { DEMO_FACTS, DEMO_TODAY } from '../shared/demoCase.js';
@@ -64,6 +64,37 @@ test('mailto link: recipient only if valid, letter as body with CRLF line breaks
   assert.ok(!/%0A(?<!%0D%0A)/.test(href.replace(/%0D%0A/g, '')));
   assert.ok(mailtoHref('x', 'S', 'not an email').startsWith('mailto:?subject=S'));
   assert.ok(mailtoHref('x', 'S', 'a@bank.in?bcc=evil@x.com').startsWith('mailto:?'), 'no header injection through the box');
+});
+
+test('Gmail links: website, Android app (with website fallback) and iPhone app, all with the same letter', () => {
+  const text = 'Subject: Late fee\nLine two ₹1,300';
+  const g = gmailLinks(text, '', 'support@hdfc.bank.in');
+  const web = new URL(g.web);
+  assert.equal(web.origin + web.pathname, 'https://mail.google.com/mail/');
+  assert.equal(web.searchParams.get('view'), 'cm');
+  assert.equal(web.searchParams.get('to'), 'support@hdfc.bank.in');
+  assert.equal(web.searchParams.get('su'), 'Late fee');
+  assert.equal(web.searchParams.get('body'), text.replace(/\n/g, '\r\n'));
+  assert.ok(g.android.startsWith('intent:support@hdfc.bank.in?subject=Late%20fee&body='));
+  assert.ok(g.android.includes('#Intent;scheme=mailto;package=com.google.android.gm;'));
+  assert.ok(g.android.endsWith(`S.browser_fallback_url=${encodeURIComponent(g.web)};end`));
+  const ios = new URL(g.ios.replace('googlegmail:///co', 'https://x/co'));
+  assert.ok(g.ios.startsWith('googlegmail:///co?to=support@hdfc.bank.in&'));
+  assert.equal(ios.searchParams.get('subject'), 'Late fee');
+  assert.equal(ios.searchParams.get('body'), text.replace(/\n/g, '\r\n'));
+  // No recipient, or a bad one: the links leave it out.
+  for (const to of ['', 'a@bank.in&bcc=x@y.com']) {
+    const n = gmailLinks(text, '', to);
+    assert.ok(!new URL(n.web).searchParams.has('to') && !n.ios.includes('to=') && n.android.startsWith('intent:?subject='), to);
+  }
+});
+
+test('deviceKind picks the Gmail app on phones and the website on computers', () => {
+  assert.equal(deviceKind('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131 Mobile', 5), 'android');
+  assert.equal(deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1', 5), 'ios');
+  assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5), 'ios', 'iPad in desktop mode');
+  assert.equal(deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131', 0), 'web');
+  assert.equal(deviceKind('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131', 0), 'web');
 });
 
 test('the demo letter emails cleanly: its own subject, no recipient (Demo Bank is not a real bank)', () => {
