@@ -205,6 +205,10 @@ npm test           # 108 tests: rules, dates, both rulebooks, parser, masking, f
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.
 
+### Hosting on Vercel (to use it on a phone)
+
+Phones only allow the mic on an HTTPS page, and Vercel provides one. Import this repo at vercel.com/new and keep the settings `vercel.json` gives. Vercel serves `dist/` from its CDN and runs every `/api/*` route through `api/index.js`, the same Express app Docker runs. Under Settings → Environment Variables, add `NODEJS_HELPERS` = `0` and whichever keys you want (`OPENAI_API_KEY`, `GROQ_API_KEY`, …). Then redeploy. With no keys, the demo and typing still work.
+
 ---
 
 ## Safety and privacy
