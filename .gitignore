@@ -8,3 +8,4 @@ dist/
 # Private: planning notes and local Claude Code settings
 docs/
 .claude/
+.vercel

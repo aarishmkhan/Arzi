@@ -5,3 +5,6 @@ dist
 !.env.example
 .git
 *.log
+api
+vercel.json
+.vercel
