@@ -484,7 +484,7 @@ export function Missing({ ctx }) {
         )}
         {!['text', 'tel', 'last4', 'money', 'date'].includes(q.type) && <FieldMsg msg={err} lang={lang} id="err" />}
         {demoAns !== undefined && (
-          <button className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => answer(demoAns)}>
+          <button className="btn sm secondary wrap" style={{ alignSelf: 'flex-start' }} onClick={() => answer(demoAns)}>
             {t('useDemo')}: {typeof demoAns === 'boolean' ? (demoAns ? t('yes') : t('no')) : digitGroups(demoAns)}
           </button>
         )}

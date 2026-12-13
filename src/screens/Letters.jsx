@@ -6,6 +6,9 @@ import { evaluate, FIELD_LABELS } from '../../shared/engine.js';
 import { checkField, typedMobile } from '../../shared/numbers.js';
 import { routeDetails } from '../../shared/route.js';
 import { maskSensitive } from '../../shared/mask.js';
+import banksDoc from '../../shared/banks.json';
+import contactsDoc from '../../shared/contacts.json';
+import { bankContact, cleanEmail } from '../../shared/contacts.js';
 import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow, Countdown } from '../components/bits.jsx';
 import Icon from '../components/Icon.jsx';
 import { caseToday, showCountdown } from '../lib/flow.js';
@@ -16,6 +19,56 @@ import { listCases, deleteCase } from '../lib/storage.js';
 import { DEMO_ANSWERS } from '../../shared/demoCase.js';
 import { UI, pick, fillText } from '../config/strings.js';
 import { tplLang } from '../config/languages.js';
+
+/**
+ * Who the email goes to. For the bank letter it starts with the bank's complaint address, copied from the
+ * bank's own website (shared/contacts.json, with the source and date shown); the user can change it. For a
+ * bank not in that list, or the Ombudsman letter, the user types an address. Saved with the case.
+ */
+function SendTo({ ctx, kind, contact, value, setValue }) {
+  const { t, L, c, date } = ctx;
+  const typed = value.trim();
+  const bad = typed && !cleanEmail(typed);
+  const fromList = !!contact?.email && typed.toLowerCase() === contact.email.toLowerCase();
+  const formOnly = !!contact?.form && !typed;
+  let hint = null;
+  if (kind === 'omb') hint = t('sendToOmb');
+  else if (fromList) hint = fillText(t('sendToFrom'), { issuer: contact.issuer, date: date(contact.checked, true) });
+  else if (formOnly) hint = fillText(t('sendToForm'), { issuer: contact.issuer });
+  else if (!cleanEmail(typed)) hint = fillText(t('sendToNone'), { statement: L(documentsFor(c.facts).statement) });
+  return (
+    <div className="send-to" data-send-to={kind}>
+      <label className="field">
+        {t('sendTo')}
+        <input type="email" inputMode="email" autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} placeholder="name@bank.in" />
+      </label>
+      {bad && <div className="banner small warn">{t('sendToBad')}</div>}
+      {hint && (
+        <div className="small muted">
+          {hint}
+          {(fromList || formOnly) && (
+            <>
+              {' '}
+              <a href={contact.source} target="_blank" rel="noreferrer">{t('source')}</a>
+            </>
+          )}
+        </div>
+      )}
+      {formOnly && (
+        <a className="btn sm secondary" href={contact.form} target="_blank" rel="noreferrer" data-bank-form>
+          {t('openForm')}
+          <Icon name="external" size={16} />
+        </a>
+      )}
+      {contact?.escalate && (
+        <div className="small muted">
+          {fillText(t('sendToEscalate'), { email: contact.escalate })}{' '}
+          <a href={contact.escalateSource} target="_blank" rel="noreferrer">{t('source')}</a>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * A letter with English / Hindi tabs, read-aloud, copy and share, plus:
@@ -30,6 +83,13 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
   const [draft, setDraft] = useState('');
   const [change, setChange] = useState('');
   const now = useSpokenNow();
+  const contact = kind === 'bank' ? bankContact(c.facts, banksDoc, contactsDoc) : null;
+  const sendTo = c.sendTo?.[kind] ?? contact?.email ?? '';
+  const setSendTo = (v) => {
+    const m = maskSensitive(v);
+    if (m.found.length) ctx.noteMasked(m.found);
+    update({ sendTo: { ...(c.sendTo || {}), [kind]: m.text } });
+  };
   const build = kind === 'bank' ? bankComplaint : ombudsmanComplaint;
   const local = tplLang(lang); // 'hi' (Roman) or 'hd' (Devanagari)
   const tpl = useMemo(
@@ -96,9 +156,10 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
           <button className={tab === 'hi' ? 'on' : ''} onClick={() => (setTab('hi'), setEditing(false))}>{t('hindi')}</button>
         </div>
       )}
+      <SendTo ctx={ctx} kind={kind} contact={contact} value={sendTo} setValue={setSendTo} />
       <div className="letter-actions">
         <SpeakButton lang={lang} onSpeak={readAloud} />
-        <CopyShare text={shown} title={tpl.en.subject} lang={lang} />
+        <CopyShare text={shown} title={(tabKey === 'en' ? tpl.en : tpl.local).subject || tpl.en.subject} lang={lang} to={sendTo} onEmail={() => flash(t('emailNote'), 7000)} />
       </div>
       {editing ? (
         <div className="stack" style={{ gap: 8 }}>
@@ -309,7 +370,7 @@ function DetailsCard({ keys, ctx }) {
           </label>
           <FieldMsg msg={errs[k]} lang={lang} id={'err-' + k} />
           {c.demo && DEMO_ANSWERS[k] && !isSaved(k) && (
-            <button type="button" className="btn sm secondary" style={{ alignSelf: 'flex-start' }} onClick={() => save(k, DEMO_ANSWERS[k])}>
+            <button type="button" className="btn sm secondary wrap" style={{ alignSelf: 'flex-start' }} onClick={() => save(k, DEMO_ANSWERS[k])}>
               {t('useDemo')}: {DEMO_ANSWERS[k]}
             </button>
           )}
@@ -401,6 +462,10 @@ export function Ombudsman({ ctx }) {
         {t('openCms')}
         <Icon name="external" size={18} />
       </a>
+      <div className="small muted" data-crpc>
+        <b>{t('crpcTitle')}</b> {lang === 'hd' ? contactsDoc.rbi.crpc.hd : contactsDoc.rbi.crpc.en}{' '}
+        <a href={contactsDoc.rbi.source} target="_blank" rel="noreferrer">{t('source')}</a>
+      </div>
       <Timeline ev={ev} ctx={ctx} />
     </>
   );

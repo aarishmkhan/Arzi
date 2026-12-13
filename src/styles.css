@@ -118,7 +118,7 @@ p { margin: 0; }
 .meter { width: 160px; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--red); transition: width .1s linear; }
 
-textarea, input[type=text], input[type=date], input[type=number], input[type=tel], select {
+textarea, input[type=text], input[type=email], input[type=date], input[type=number], input[type=tel], select {
   width: 100%; border: 0; box-shadow: inset 0 0 0 1.5px var(--line-2); border-radius: 12px; padding: 12px 14px; background: var(--bg); font-size: 1rem; min-height: 48px;
 }
 textarea:focus, input:focus, select:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--blue); }
@@ -273,8 +273,11 @@ button.fact { width: 100%; border: 0; border-bottom: 1px solid var(--line); back
 button.fact:hover .k { color: var(--ink); }
 .spoken-line.summary { font-size: 1.5rem; line-height: 1.28; font-weight: 800; letter-spacing: -.3px; }
 .verdict.tone-favour .pill.favour { background: rgba(255,255,255,.18); color: #fff; padding-left: 8px; }
-.letter-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
-.letter-actions > .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.letter-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 8px; }
+.letter-actions > .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.letter-actions a.btn, .send-to a.btn { text-decoration: none; }
+.send-to { display: flex; flex-direction: column; gap: 6px; }
+.send-to a.btn { align-self: flex-start; }
 .letter-actions .speak, .letter-actions .btn { width: 100%; min-height: 48px; border-radius: 14px; }
 .letter-actions .btn.secondary { box-shadow: none; background: var(--surface); }
 .letter-actions .btn.secondary:hover { background: var(--line); }
@@ -283,4 +286,5 @@ details.card.how > summary .icon + b { flex: 1; }
 .letter-actions .speak, .letter-actions .btn { flex-direction: column; min-height: 64px; gap: 4px; font-size: .85rem; padding: 6px 8px; line-height: 1.15; }
 .tabs button { font-size: .88rem; }
 .btn.sm { white-space: nowrap; flex: none; }
+.btn.sm.wrap { white-space: normal; flex: 0 1 auto; max-width: 100%; text-align: left; padding: 8px 14px; line-height: 1.3; }
 .countdown { max-width: 100%; }

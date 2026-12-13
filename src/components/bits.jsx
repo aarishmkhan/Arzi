@@ -3,6 +3,7 @@ import { onSpeakingChange, isSpeaking, stop, onSpokenChange, currentSpoken, spli
 import { ui, pick, PILLS, fillText } from '../config/strings.js';
 import { countdown } from '../lib/flow.js';
 import Icon from './Icon.jsx';
+import { gmailLinks, deviceKind } from '../lib/email.js';
 
 /**
  * How a status looks. For the rules that decide a case (late fee, failed transaction) the engine's
@@ -36,19 +37,43 @@ export function SpeakButton({ lang, onSpeak }) {
   );
 }
 
-export function CopyShare({ text, title, lang }) {
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+/**
+ * Copy, Gmail and Share for a letter. Gmail opens with the recipient, subject and letter filled in: the Gmail
+ * app on a phone (Android falls back to Gmail's website by itself; on an iPhone we do it if the app did not
+ * open), Gmail's website in a new tab on a computer. The letter is copied too, for links cut short.
+ */
+function openGmailIOS(web) {
+  // If the Gmail app opens, this page is hidden; if it is still showing after a moment, use the website.
+  let left = false;
+  const away = () => (left = true);
+  document.addEventListener('visibilitychange', away, { once: true });
+  window.addEventListener('pagehide', away, { once: true });
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', away);
+    window.removeEventListener('pagehide', away);
+    if (!left && document.visibilityState === 'visible') window.location.href = web;
+  }, 1600);
+}
+
+export function CopyShare({ text, title, lang, to = '', onEmail }) {
   const [done, setDone] = useState(false);
+  const kind = deviceKind(navigator.userAgent, navigator.maxTouchPoints || 0);
+  const gmail = gmailLinks(text, title, to);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await writeClipboard(text);
     setDone(true);
     setTimeout(() => setDone(false), 1500);
   }
@@ -69,6 +94,20 @@ export function CopyShare({ text, title, lang }) {
         <Icon name={done ? 'check' : 'copy'} size={18} />
         {done ? ui('copied', lang) : ui('copy', lang)}
       </button>
+      <a
+        className="btn sm secondary"
+        data-gmail={kind}
+        href={kind === 'web' ? gmail.web : gmail[kind]}
+        {...(kind === 'web' ? { target: '_blank', rel: 'noreferrer' } : {})}
+        onClick={() => {
+          writeClipboard(text);
+          onEmail?.();
+          if (kind === 'ios') openGmailIOS(gmail.web);
+        }}
+      >
+        <Icon name="mail" size={18} />
+        {ui('email', lang)}
+      </a>
       <button type="button" className="btn sm secondary" onClick={share}>
         <Icon name="share" size={18} />
         {ui('share', lang)}
