@@ -20,3 +20,14 @@ export function connLines(conn) {
   }
   return [...byProvider.values()];
 }
+
+/**
+ * The start screen's "Try a demo" button is the fallback for when live voice can't work: shown with no
+ * speech key (fresh clone, Docker), or when the connection check found a problem (a key rejected, a service
+ * down or slow, Arzi's own server unreachable). With a working key the start screen is just the mic.
+ */
+export function showDemoButton(health, conn) {
+  if (!health?.stt?.keySet) return true;
+  if (conn && typeof conn === 'object' && (conn.error || connLines(conn).some((l) => l.state !== 'ok'))) return true;
+  return false;
+}

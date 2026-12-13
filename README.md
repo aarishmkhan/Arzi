@@ -4,6 +4,8 @@
 
 Built for *India Runs on Voice* (Scaler × Wispr Flow).
 
+**Try it live: [arzi-one.vercel.app](https://arzi-one.vercel.app)**. It works on a phone too.
+
 > Procedural information, not legal advice. Arzi never asks for an OTP, PIN, password, CVV or full card number, and the user sends every letter themselves.
 
 ---
@@ -28,7 +30,18 @@ There's no form to understand first. Everything shown also works by typing.
 
 ---
 
-## Try it in 60 seconds (no keys needed)
+## Try it
+
+### Live, with voice: [arzi-one.vercel.app](https://arzi-one.vercel.app)
+
+Open it on a phone (Safari or Chrome) or a laptop, allow the microphone, tap the big mic and tell your problem in Hindi, English or Hinglish. For example: *"Mera credit card bill 5 November ko due tha, maine 7 November ko UPI se poora pay kiya, phir bhi 1300 rupaye late fee laga di."*
+
+- The live site has its keys set: OpenAI speech-to-text (Groq as the backup), the AI and the cloud voice.
+- From there you can talk your way through: "haan" on the confirm screen and the verdict, answer the questions aloud, then "letter padho" and "Gmail kholo" on the letter (see [Voice-first](#voice-first)).
+- With working keys the start screen is just the mic. "Try a demo" appears only if the connection check finds a problem. For the scripted demo, run it locally without keys (below).
+- The live site is deployed from `main` by Vercel. A headset mic helps in a noisy room.
+
+### Locally in 60 seconds (no keys needed)
 
 ```bash
 git clone https://github.com/aarishmkhan/Arzi.git
@@ -38,15 +51,15 @@ docker compose up --build
 
 Open **http://localhost:3000** (Chrome recommended). No `.env` file and no API keys are needed.
 
-- **Demo dekhiye / Try a demo** runs a credit-card late-fee case end to end:
+- **Demo dekhiye / Try a demo** (on the start screen when there is no speech key, or when the connection check finds a problem; with working keys the start screen is just the mic) runs a credit-card late-fee case end to end:
   1. confirm the facts;
-  2. verdict **red, "In your favour"**, citing RBI's rule;
+  2. verdict **green, "In your favour"**, citing RBI's rule;
   3. two questions;
   4. today's step and timeline;
   5. the letter in English and Hindi, read aloud;
   6. **Simulate 31 days**;
   7. the Ombudsman complaint with **89 days left**.
-- **Second rulebook:** tap **Start** and type *"Maine 2 December ko PhonePe se bhai ko 5,000 rupaye bheje, kat gaye par nahi mile, wapas nahi aaye"*. The money should have come back by the next day, so the verdict is red, with the ₹100-a-day compensation worked out.
+- **Second rulebook:** tap **Start** and type *"Maine 2 December ko PhonePe se bhai ko 5,000 rupaye bheje, kat gaye par nahi mile, wapas nahi aaye"*. The money should have come back by the next day, so the verdict is green, "In your favour", with the ₹100-a-day compensation worked out.
 - **🔍 How Arzi decided**, under every verdict, shows the facts, the dated rule, the arithmetic, and which steps were AI and which were Arzi's code.
 
 ---
@@ -102,10 +115,33 @@ The AI is used for three jobs: **speech to text, pulling facts out of a story, a
 
 ## Voice-first
 
-- **By voice:** the story, "haan", every question (including multiple choice), all the Ombudsman details in one sentence, letter changes, and these commands:
-  - *"Koi jawab nahi aaya" / "no reply came"*: the bank didn't reply, so jump to the Ombudsman step;
-  - *"speak in English" / "Hindi mein boliye"*: switch the language.
-- **Asked aloud:** every question, the "Sahi hai?" check, the verdict, today's step and the letter.
+You can talk your way through every screen. Every button still works, and with no key the screens are exactly as before.
+
+- **A mic on every screen.** The verdict, rule check and Today screens have one too. Arzi ends each screen by saying what you can reply ("Complaint aage badhaayein? 'Haan' boliye."). The same words are shown as chips under the mic ("Boliye: haan · dobara · peeche").
+- **Go back and change an answer.** "Previous question" (or *peeche*) steps back through the questions, and "Your answers" (on the questions, under the verdict and on the rule check) reopens any of them with the earlier answer filled in. If the changed answer decides the verdict, the verdict is worked out again and shown again.
+- **Answers save themselves.** A spoken answer to a question is saved without a Save tap, and the next question follows. "You said: …" under the mic shows the exact words Arzi heard.
+- **When Arzi doesn't understand**, it gets more helpful each time:
+  - first miss: "say it again, a little shorter";
+  - second miss: "tap a button or type it";
+  - silence: "I didn't hear anything".
+
+  On the confirm screen, a bare "nahi" gets "Kya badalna hai?" in reply.
+- **Commands** (`src/lib/voiceCommands.js`, plain code). A command must be the whole phrase, so an answer that merely contains the word is never taken as one. They work in English, Roman Hindi and Devanagari:
+
+  | Say | What happens |
+  |---|---|
+  | *aage / next* | the screen's main step |
+  | *peeche / go back* | the previous screen |
+  | *dobara boliye / repeat* | Arzi says its last line again |
+  | *ruko / stop* | Arzi stops talking |
+  | *samjhaiye / explain* | the question explained |
+  | *pata nahi / skip* | skip an optional question (or explain a required one) |
+  | *letter dikhao / letter padho* | show / read the letter |
+  | *Gmail kholo* | Gmail opens with the letter (or Arzi asks for a tap, if the browser blocks it) |
+  | *copy karo* | the letter is copied |
+  | *maine bhej diya* | the letter is marked as sent |
+  | *koi jawab nahi aaya* | the bank didn't reply: on to the Ombudsman step |
+  | *speak in English / Hindi mein boliye* | switch the language |
 - **Three display modes:** English, Hindi in Roman script, and हिन्दी in Devanagari. Both Hindi modes use the same words, and Arzi speaks exactly what is on the screen.
 
 ---
@@ -152,7 +188,7 @@ The facts:
 - No complaint has been made to the bank yet.
 
 The demo's "today" is pinned to **30 Nov 2026**, so it always shows the same dates:
-- **Late fee:** red, "In your favour". The payment was 2 days past due, and the rule needs more than 3.
+- **Late fee:** green, "In your favour". The payment was 2 days past due, and the rule needs more than 3.
 - **Today's step:** complain to the card issuer, not RBI.
 - **Timeline:** complaint on 30 Nov 2026 → the bank's deadline, 30 Dec → the Ombudsman from 31 Dec → last day **30 Mar 2027**.
 - **After "Simulate 31 days":** the Ombudsman draft, with **89 days left**.
@@ -176,6 +212,8 @@ The Round 2 submission is tagged `round2-submission`. See everything since with 
 | #12 | **Streamlined UI**: one line through the stages, a big mic, a full-width verdict, line icons, bundled fonts |
 | #13 | **Hosting on Vercel**, so the mic works on a phone over HTTPS |
 | #14 | **Email the letter through Gmail** (the app on a phone, the website on a computer) to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
+| #15 | **No full stop** at the end of spoken names and bank names |
+| #16 | **Talk your way through every screen**: a mic and a spoken next step on every screen, voice commands, spoken answers save themselves, a re-ask ladder; go back and change any earlier answer |
 
 ---
 
@@ -203,14 +241,14 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 117 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 128 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.
 
 ### Hosting on Vercel (to use it on a phone)
 
-Phones only allow the mic on an HTTPS page, and Vercel provides one. Import this repo at vercel.com/new and keep the settings `vercel.json` gives. Vercel serves `dist/` from its CDN and runs every `/api/*` route through `api/index.js`, the same Express app Docker runs. Under Settings → Environment Variables, add `NODEJS_HELPERS` = `0` and whichever keys you want (`OPENAI_API_KEY`, `GROQ_API_KEY`, …). Then redeploy. With no keys, the demo and typing still work.
+The live copy is at **[arzi-one.vercel.app](https://arzi-one.vercel.app)**, deployed from `main`. Phones only allow the mic on an HTTPS page, and Vercel provides one. Import this repo at vercel.com/new and keep the settings `vercel.json` gives. Vercel serves `dist/` from its CDN and runs every `/api/*` route through `api/index.js`, the same Express app Docker runs. Under Settings → Environment Variables, add `NODEJS_HELPERS` = `0` and whichever keys you want (`OPENAI_API_KEY`, `GROQ_API_KEY`, …). Then redeploy. With no keys, the demo and typing still work.
 
 ---
 

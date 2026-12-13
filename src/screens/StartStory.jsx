@@ -9,7 +9,7 @@ import rulesBook from '../../shared/rules.json';
 import { evaluate } from '../../shared/engine.js';
 import { caseToday, showCountdown } from '../lib/flow.js';
 import { getCase, getCurrentId } from '../lib/storage.js';
-import { connLines } from '../lib/connection.js';
+import { connLines, showDemoButton } from '../lib/connection.js';
 import { AUTO_SEND_SECONDS, shouldAutoSend, STORY_NUDGE_MS } from '../lib/flow.js';
 
 function SoundCheck({ t, say }) {
@@ -102,10 +102,12 @@ export function Start({ ctx }) {
         </button>
       )}
       <div className="stack" style={{ gap: 6 }}>
-        <button type="button" className="btn big secondary" onClick={startDemo}>
-          <Icon name="play" size={18} />
-          {t('demo')}
-        </button>
+        {showDemoButton(health, ctx.conn) && (
+          <button type="button" className="btn big secondary" onClick={startDemo}>
+            <Icon name="play" size={18} />
+            {t('demo')}
+          </button>
+        )}
         <button type="button" className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => go('cases')}>
           <Icon name="folder" size={18} />
           {t('myCases')}
@@ -130,7 +132,7 @@ export function Story({ ctx }) {
   const { t, lang, sttReady, processStory, say, c, noteMasked, onLangHint } = ctx;
   const [text, setText] = useState(c?.story || '');
   const [busy, setBusy] = useState(false);
-  const [unclear, setUnclear] = useState(false);
+  const [unclear, setUnclear] = useState(null); // the mic's re-ask line, {en, hi, hd}
   const [netErr, setNetErr] = useState(null); // speech-to-text failed or was slow: {en, hi, hd}
   // After a spoken story, Arzi sends it on its own after a short countdown, so a first-time
   // user who just speaks and waits reaches the verdict. Typing, the mic or "wait" cancels it.
@@ -187,10 +189,11 @@ export function Story({ ctx }) {
       <Mic
         lang={lang}
         sttReady={sttReady}
+        showHeard={false /* the story box already shows what was heard */}
         onLangHint={onLangHint}
         onStart={() => setCountdown(null)}
         onText={(tx, r) => {
-          setUnclear(false);
+          setUnclear(null);
           setNetErr(null);
           prompted.current = true;
           spokeRef.current = true;
@@ -200,23 +203,23 @@ export function Story({ ctx }) {
           setText(next);
           if (shouldAutoSend(next)) setCountdown(AUTO_SEND_SECONDS);
         }}
-        onUnclear={() => {
-          setUnclear(true);
+        onUnclear={(msg) => {
+          setUnclear(msg);
           setNetErr(null);
-          say('notUnderstood');
+          say(msg, {}, { id: 'notUnderstood' });
           typed.current?.focus();
         }}
         onError={(msg) => {
           // Shown and spoken, and the typing box is ready.
           setNetErr(msg);
-          setUnclear(false);
+          setUnclear(null);
           prompted.current = true;
           say(msg, {}, { id: 'netErr' });
           typed.current?.focus();
         }}
       />
       {sttReady && <div className="small muted" style={{ textAlign: 'center' }}>{t('recordingNote')}</div>}
-      {unclear && <Spoken id="notUnderstood" as="div" className="banner warn small" text={t('notUnderstood')} />}
+      {unclear && <Spoken id="notUnderstood" as="div" className="banner warn small" text={pick(unclear, lang)} />}
       {netErr && <Spoken id="netErr" as="div" className="banner warn small" text={pick(netErr, lang)} />}
       <label className="field">
         {t('typeInstead')}

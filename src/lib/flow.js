@@ -1,5 +1,7 @@
 // Small decisions about the path to the verdict, kept as plain functions so they can be tested.
 import { addDays, isISODate, todayISO } from '../../shared/dates.js';
+import { QUESTIONS } from '../config/strings.js';
+import { complaintTypeOf } from '../../shared/engine.js';
 
 /** Story screen: one short nudge (not the greeting again) after this long with no answer and no tap. */
 export const STORY_NUDGE_MS = 10000;
@@ -76,4 +78,36 @@ export function pickOption(q, text) {
       .find((o) => o?.match && new RegExp(`(?<![\\p{L}\\p{M}])(${o.match})`, 'iu').test(lower)) ||
     null
   );
+}
+
+/** Answers that decide the verdict. Changing one after the verdict was shown shows the verdict again. */
+export const DECISIVE_KEYS = new Set(['lateFee', 'dueDate', 'paymentDate', 'paidInFull', 'txnChannel', 'txnAmount', 'moneyBack', 'reversalDate']);
+
+/**
+ * The question before this one, for "Previous question" / "peeche". asked is the order questions were
+ * answered (or skipped) in; current is the question on screen. Returns null at the first question.
+ */
+export function previousQuestion(asked, current) {
+  const list = asked || [];
+  const i = list.indexOf(current);
+  if (i > 0) return list[i - 1];
+  if (i === 0) return null;
+  return list.length ? list[list.length - 1] : null;
+}
+
+/** Where the question on screen sits: "Question n / N", counting answered ones and the ones still to come. */
+export function questionPosition(asked, queue, current) {
+  const list = asked || [];
+  const ahead = (queue || []).filter((k) => !list.includes(k));
+  const total = list.length + ahead.length;
+  const i = list.indexOf(current);
+  return { n: i >= 0 ? i + 1 : list.length + 1, total: Math.max(total, 1) };
+}
+
+/** The question for a key; account complaints get the bank (not card company) wording, failed transactions their own. */
+export function questionFor(key, facts) {
+  const ftx = complaintTypeOf(facts).id === 'failed_txn';
+  if (ftx && key === 'paymentDate') return QUESTIONS.paymentDateTxn;
+  if (ftx && key === 'paymentRef') return QUESTIONS.paymentRefTxn;
+  return QUESTIONS[key === 'complainedToBank' && facts.product !== 'credit_card' ? 'complainedToBankAccount' : key];
 }

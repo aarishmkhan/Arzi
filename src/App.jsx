@@ -12,7 +12,7 @@ import { LANGUAGES, DEFAULT_LANG, langInfo } from './config/languages.js';
 import { speak, stop, setCloudVoice, prefetch } from './lib/tts.js';
 import { saveCase, newId, getCase, setCurrentId, getCurrentId } from './lib/storage.js';
 import { getHealth, extractFacts, checkConnection, errorText } from './lib/api.js';
-import { setCommandHandler } from './lib/voiceCommands.js';
+import { setCommandHandler, runScreenAction } from './lib/voiceCommands.js';
 import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
 import { Progress, STAGE_OF } from './components/bits.jsx';
 import { verdictFirst, caseToday } from './lib/flow.js';
@@ -153,6 +153,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Leaving the questions (back, home, anywhere) cancels changing an earlier answer.
+  useEffect(() => {
+    if (screen !== 'missing' && c?.revisit) update({ revisit: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   // Arzi stops talking as soon as the user types or taps something.
   useEffect(() => {
     const quiet = (e) => {
@@ -184,11 +190,22 @@ export default function App() {
    * Speak in the current mode. `what` is a SAY key, an {en, hi, hd} object, or
    * a ready string. Both Hindi modes speak the Devanagari (hd) version.
    */
+  // The last line a screen spoke, for "dobara boliye" / "repeat". Re-ask lines and errors don't count.
+  const lastSay = useRef(null);
+  const sttReadyRef = useRef(false);
+  sttReadyRef.current = sttReady;
+  /**
+   * Speak a line. opts.id links it to the <Spoken> text on screen; opts.then is the screen's spoken next
+   * step ("'Haan' boliye"), added only when there is a mic to answer with.
+   */
   const say = useCallback(
-    (what, vars = {}, { id } = {}) => {
+    (what, vars = {}, opts = {}) => {
+      const { id, then } = opts;
       const isKey = typeof what === 'string' && SAY[what];
       const obj = isKey ? SAY[what] : what;
-      const text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
+      let text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
+      if (then && sttReadyRef.current) text += ' ' + spoken(then, lang);
+      if (!['err', 'warn', 'mic-help'].includes(id)) lastSay.current = [what, vars, opts];
       // id links the spoken line to the <Spoken> text on screen, for highlighting.
       speak(text, info.ttsLang, { id: id || (isKey ? what : null) }).then((res) => {
         if (res === 'novoice') flash(ui('noVoice', lang));
@@ -380,6 +397,20 @@ export default function App() {
       else go('omb');
       return true;
     }
+    if (cmd === 'stop') {
+      stop();
+      return true;
+    }
+    if (cmd === 'repeat' && lastSay.current) {
+      say(...lastSay.current);
+      return true;
+    }
+    // The screen's own commands first ("aage" on the verdict, "letter padho" on the letter), then going back.
+    if (runScreenAction(cmd)) return true;
+    if (cmd === 'back' && screen !== 'start') {
+      window.history.back();
+      return true;
+    }
     return false;
   };
   useEffect(() => {
@@ -394,10 +425,12 @@ export default function App() {
     date: (iso, long) => fmtDate(iso, long ? info.dateLong : info.dateStyle),
     say,
     /** Start generating a line's voice now (same args as say), so it plays without delay later. */
-    prefetchSay: (what, vars = {}, { id } = {}) => {
+    prefetchSay: (what, vars = {}, { id, then } = {}) => {
       const isKey = typeof what === 'string' && SAY[what];
       const obj = isKey ? SAY[what] : what;
-      prefetch(fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars), info.ttsLang, { id: id || (isKey ? what : null) });
+      let text = fillText(typeof obj === 'string' ? obj : spoken(obj, lang), vars);
+      if (then && sttReady) text += ' ' + spoken(then, lang); // the same text say() will speak
+      prefetch(text, info.ttsLang, { id: id || (isKey ? what : null) });
     },
     go,
     c,

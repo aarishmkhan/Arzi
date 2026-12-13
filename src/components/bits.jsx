@@ -37,7 +37,7 @@ export function SpeakButton({ lang, onSpeak }) {
   );
 }
 
-async function writeClipboard(text) {
+export async function writeClipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -66,6 +66,25 @@ function openGmailIOS(web) {
     window.removeEventListener('pagehide', away);
     if (!left && document.visibilityState === 'visible') window.location.href = web;
   }, 1600);
+}
+
+/**
+ * Open Gmail from a voice command (no tap): the website in a new tab on a computer, the app on a phone.
+ * Browsers may block a new tab that no tap opened; returns false then, so the screen can ask for a tap.
+ */
+export function openGmailByVoice(text, title, to) {
+  const kind = deviceKind(navigator.userAgent, navigator.maxTouchPoints || 0);
+  const gmail = gmailLinks(text, title, to);
+  writeClipboard(text).catch(() => {});
+  if (kind === 'web') {
+    const w = window.open(gmail.web, '_blank');
+    if (!w) return false;
+    w.opener = null;
+    return true;
+  }
+  if (kind === 'ios') openGmailIOS(gmail.web);
+  window.location.href = gmail[kind];
+  return true;
 }
 
 export function CopyShare({ text, title, lang, to = '', onEmail }) {
