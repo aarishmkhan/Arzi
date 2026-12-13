@@ -3,7 +3,8 @@ import Mic from '../components/Mic.jsx';
 import { DEMO_STORY } from '../../shared/demoCase.js';
 import { voiceSummary, voicesReady } from '../lib/tts.js';
 import { fillText, pick } from '../config/strings.js';
-import { Spoken, Countdown } from '../components/bits.jsx';
+import { Spoken, Countdown, Progress } from '../components/bits.jsx';
+import Icon from '../components/Icon.jsx';
 import rulesBook from '../../shared/rules.json';
 import { evaluate } from '../../shared/engine.js';
 import { caseToday, showCountdown } from '../lib/flow.js';
@@ -19,8 +20,11 @@ function SoundCheck({ t, say }) {
     say('greet');
   }
   return (
-    <div className="small">
-      <button className="linkish" data-keep-speech onClick={run}>🔊 {t('soundCheck')}</button>
+    <div className="small" style={{ textAlign: 'center' }}>
+      <button className="linkish" data-keep-speech onClick={run}>
+        <Icon name="speaker" size={18} />
+        {t('soundCheck')}
+      </button>
       {info && (
         <div className="muted" style={{ marginTop: 4 }}>
           {info.cloud ? t('soundCloud') : info.count === 0 ? t('soundNone') : fillText(t('soundBrowser'), { hi: info.hi || t('notFound'), en: info.en || '—' })}
@@ -43,7 +47,7 @@ function Connection({ ctx, problems }) {
     <div className={problems ? 'banner warn small stack' : 'conn muted'} role={problems ? 'alert' : undefined} style={{ gap: 6 }}>
       {shown.map((l) => (
         <div key={l.provider}>
-          {problems ? '⚠ ' : '✓ '}
+          {problems ? '' : '✓ '}
           {fillText(t(key[l.state]), { provider: l.provider, ms: l.ms })}
         </div>
       ))}
@@ -65,46 +69,59 @@ export function Start({ ctx }) {
     return k && !k.demo && k.extractedBy && !k.stopped ? k : null;
   })();
   const lastEv = last ? evaluate(last.facts, rulesBook, caseToday(last)) : null;
+  const lang = ctx.lang;
   return (
     <>
-      <div className="stack" style={{ marginTop: 6 }}>
-        <div className="muted small">{t('tagline')}</div>
+      {/* The line is the map: three stations, the same ones every complaint goes through. */}
+      <Progress stage={-1} lang={lang} />
+      <div className="start-hero">
         <Spoken id="greet" as="h1" className="hero" text={t('greet')} />
       </div>
-      {last && (
-        <div className="card stack" style={{ gap: 6 }}>
-          <b>{t('resumeAsk')}</b>
-          <div className="small muted">
-            {last.facts.issuer || '—'} · {(last.story || '').slice(0, 80)}
-            {(last.story || '').length > 80 ? '…' : ''}
-          </div>
-          {lastEv && showCountdown(last, lastEv) && <Countdown ev={lastEv} t={t} date={date} />}
-          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => openCase(last)}>
-            {t('open')} →
-          </button>
-        </div>
-      )}
-      <button className="btn big" onClick={startNew}>🎙 {t('start')}</button>
-      <button className="btn big accent" onClick={startDemo}>▶ {t('demo')}</button>
-      <button className="btn ghost" onClick={() => go('cases')}>📁 {t('myCases')}</button>
-      <Connection ctx={ctx} problems />
-      <p className="safety">
-        🔒 {t('safety')}
-        {health?.stt?.keySet ? ` ${t('recordingNote')}` : ''}
-      </p>
-      <div className="card small stack" style={{ gap: 6 }}>
-        <div>
-          <b>{t('howTitle')}</b>
-        </div>
-        <div className="muted">{t('howBody')}</div>
+      <div className="start-mic">
+        <button type="button" className="mic" aria-label={t('start')} onClick={startNew}>
+          <Icon name="mic" size={56} />
+        </button>
+        <div className="label">{t('start')}</div>
       </div>
-      <SoundCheck t={t} say={ctx.say} />
-      <p className="keys">
-        {health == null
-          ? '…'
-          : `${t('keysVoice')}: ${health.stt?.keySet ? `${health.stt.provider} ✓${health.stt.backup ? ` + ${health.stt.backup.provider} (${t('keysBackup')})` : ''}` : t('keysNotSetDemo')} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : t('keysNotSetTpl')} · ${t('keysSpeech')}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : t('keysBrowser')}`}
-      </p>
-      <Connection ctx={ctx} />
+      {last && (
+        <button type="button" className="resume" onClick={() => openCase(last)}>
+          <span className="spacer stack" style={{ gap: 2 }}>
+            <span className="meta">
+              {t('resumeAsk')} · {last.facts.issuer || '—'}
+            </span>
+            {lastEv && showCountdown(last, lastEv) ? (
+              <Countdown ev={lastEv} t={t} date={date} />
+            ) : (
+              <span style={{ fontWeight: 700 }}>
+                {(last.story || '').slice(0, 60)}
+                {(last.story || '').length > 60 ? '…' : ''}
+              </span>
+            )}
+          </span>
+          <Icon name="next" size={20} stroke={2.4} />
+        </button>
+      )}
+      <div className="stack" style={{ gap: 6 }}>
+        <button type="button" className="btn big secondary" onClick={startDemo}>
+          <Icon name="play" size={18} />
+          {t('demo')}
+        </button>
+        <button type="button" className="btn ghost" style={{ alignSelf: 'center' }} onClick={() => go('cases')}>
+          <Icon name="folder" size={18} />
+          {t('myCases')}
+        </button>
+      </div>
+      <Connection ctx={ctx} problems />
+      {health?.stt?.keySet && <p className="safety">{t('recordingNote')}</p>}
+      <div className="stack" style={{ gap: 6, alignItems: 'center', marginTop: 8 }}>
+        <SoundCheck t={t} say={ctx.say} />
+        <p className="keys">
+          {health == null
+            ? '…'
+            : `${t('keysVoice')}: ${health.stt?.keySet ? `${health.stt.provider} ✓${health.stt.backup ? ` + ${health.stt.backup.provider} (${t('keysBackup')})` : ''}` : t('keysNotSetDemo')} · AI: ${health.llm?.keySet ? `${health.llm.provider} ✓` : t('keysNotSetTpl')} · ${t('keysSpeech')}: ${health.tts?.keySet ? `${health.tts.provider} ✓` : t('keysBrowser')}`}
+        </p>
+        <Connection ctx={ctx} />
+      </div>
     </>
   );
 }
@@ -216,7 +233,8 @@ export function Story({ ctx }) {
         </button>
       )}
       <button className="btn big" disabled={!text.trim() || busy} onClick={() => submit()}>
-        {busy ? t('transcribing') : t('understand')} {countdown != null && !busy ? `(${countdown})` : '→'}
+        {busy ? t('transcribing') : t('understand')}
+        {countdown != null && !busy ? ` (${countdown})` : <Icon name="next" size={20} stroke={2.4} />}
       </button>
       {countdown != null && !busy && (
         <button className="linkish small" style={{ alignSelf: 'center' }} onClick={() => setCountdown(null)}>

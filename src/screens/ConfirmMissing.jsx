@@ -10,6 +10,7 @@ import { findDates } from '../../shared/parse.js';
 import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
 import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
+import Icon from '../components/Icon.jsx';
 import { verdictFirst, verdictLook, pickOption } from '../lib/flow.js';
 import { SAY, pick } from '../config/strings.js';
 import { HowDecided } from './CheckToday.jsx';
@@ -153,20 +154,14 @@ export function Confirm({ ctx }) {
 
   return (
     <>
-      {summary ? <h2>{t('confirmTitle')}</h2> : <Spoken id="confirmTitle" as="h2" text={t('confirmTitle')} />}
+      {summary ? <div className="eyebrow">{t('confirmTitle')}</div> : <Spoken id="confirmTitle" as="h2" text={t('confirmTitle')} />}
       {/* The AI was slow or failed, so the plain-code reader filled the cards: ask the user to check them. */}
       {c.aiNotice && (
         <div className="banner warn small" role="alert">
           {L(c.aiNotice)}
         </div>
       )}
-      {c.story && (
-        <div className="card small">
-          <div className="muted">{t('yourStory')}</div>
-          <div>“{c.story}”</div>
-        </div>
-      )}
-      {summary && <Spoken id="confirm" as="p" className="spoken-line" text={summary} />}
+      {summary && <Spoken id="confirm" as="p" className="spoken-line summary" text={summary} />}
       {c.bankCandidates?.length > 1 && (
         <div className="card stack">
           <b>
@@ -182,42 +177,53 @@ export function Confirm({ ctx }) {
         </div>
       )}
       {/* The answer to "Sahi hai?" comes first, right under the question; the cards to fix things follow. */}
-      <button className="btn big" onClick={confirmed}>✓ {t('allCorrect')}</button>
+      <button className="btn big" onClick={confirmed}>
+        <Icon name="check" size={22} stroke={2.6} />
+        {t('allCorrect')}
+      </button>
       {sttReady && (
         <div className="card stack">
           <div className="small muted">{t('confirmVoiceHint')}</div>
           <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} />
-          {heard && <div className="small">🗣 {heard}</div>}
+          {heard && <div className="small muted">“{heard}”</div>}
+        </div>
+      )}
+      {c.story && (
+        <div className="card small">
+          <div className="muted">{t('yourStory')}</div>
+          <div>“{c.story}”</div>
         </div>
       )}
       <p className="muted small">{t('confirmHint')}</p>
-      <div className="stack">
-        {fields.map((fl) => (
-          <div key={fl.key} className="card fact" onClick={() => editing !== fl.key && setEditing(fl.key)} style={{ cursor: 'pointer' }}>
-            <div className="spacer">
+      <div className="facts">
+        {fields.map((fl) =>
+          editing === fl.key ? (
+            <div key={fl.key} className="fact editing">
               <div className="k">{L(fl.label)}</div>
-              {editing === fl.key ? (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <Editor
-                    field={fl}
-                    value={f[fl.key]}
-                    ctx={ctx}
-                    onSave={(v) => {
-                      updateFacts({ [fl.key]: v, ...(fl.key === 'paidInFull' && v && f.billAmount ? { paidAmount: f.billAmount } : {}) });
-                      setEditing(null);
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="v">{display(fl, f[fl.key], ctx)}</div>
-              )}
+              <Editor
+                field={fl}
+                value={f[fl.key]}
+                ctx={ctx}
+                onSave={(v) => {
+                  updateFacts({ [fl.key]: v, ...(fl.key === 'paidInFull' && v && f.billAmount ? { paidAmount: f.billAmount } : {}) });
+                  setEditing(null);
+                }}
+              />
             </div>
-            {editing !== fl.key && <span className="small muted">✎</span>}
-          </div>
-        ))}
+          ) : (
+            <button key={fl.key} type="button" className="fact" onClick={() => setEditing(fl.key)}>
+              <span className="k">{L(fl.label)}</span>
+              <span className="v">{display(fl, f[fl.key], ctx)}</span>
+              <Icon name="edit" size={16} />
+            </button>
+          ),
+        )}
       </div>
-      {/* Again after the cards, for someone who scrolled down to fix one. */}
-      <button className="btn big secondary" onClick={confirmed}>✓ {t('allCorrect')}</button>
+      {/* Again after the list, for someone who scrolled down to fix one. */}
+      <button className="btn big secondary" onClick={confirmed}>
+        <Icon name="check" size={22} stroke={2.6} />
+        {t('allCorrect')}
+      </button>
     </>
   );
 }
@@ -267,23 +273,33 @@ function Verdict({ ctx, onDone }) {
   // Same pill and colour as the late-fee row on the rule check: a wrong fee is red, "In your favour".
   const { status, rule } = verdictLook(ev);
   const now = useSpokenNow();
+  // In your favour: a full green field. Not late yet: blue. Allowed or no rule: plain.
+  const vTone = v === 'wrong' ? 'favour' : v === 'early' ? 'early' : 'plain';
   return (
-    <div className={`card rule ${status} stack ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
-      <div className="row">
+    <>
+    <div className={`verdict tone-${vTone} ${now?.id === 'verdict' ? 'speaking-block' : ''}`} data-verdict={v}>
+      <div className="status">
         <StatusPill status={status} lang={ctx.lang} check={rule?.check || 'lateFee'} />
       </div>
       <h3>{L(lines[0])}</h3>
       {lines.slice(1).map((o, i) => (
-        <div key={i}>{L(o)}</div>
+        <div key={i} className="why">
+          {L(o)}
+        </div>
       ))}
       {rule && (
-        <div className="src small">
-          📜 {t('rbiRule')}:{' '}
-          <a href={rule.source.url} target="_blank" rel="noreferrer">
-            {rule.source.short || rule.source.name}, {rule.para}
-          </a>
+        <div className="src row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 6 }}>
+          <Icon name="rule" size={16} style={{ marginTop: 2 }} />
+          <span>
+            {t('rbiRule')}:{' '}
+            <a href={rule.source.url} target="_blank" rel="noreferrer">
+              {rule.source.short || rule.source.name}, {rule.para}
+            </a>
+          </span>
         </div>
       )}
+    </div>
+    <div className="verdict-actions">
       {ftx && v !== 'wrong' ? (
         <div className="stack" style={{ gap: 8 }}>
           <button className="btn" onClick={() => seen()}>
@@ -310,11 +326,13 @@ function Verdict({ ctx, onDone }) {
           </button>
         </div>
       ) : (
-        <button className="btn" onClick={() => seen()}>
-          {t('verdictContinue')} →
+        <button className="btn big" onClick={() => seen()}>
+          {t('verdictContinue')}
+          <Icon name="next" size={20} stroke={2.4} />
         </button>
       )}
     </div>
+    </>
   );
 }
 
@@ -360,7 +378,6 @@ export function Missing({ ctx }) {
 
   if (showVerdict) return (
     <>
-      <h2>{t('checkTitle')}</h2>
       <Verdict ctx={ctx} />
       <HowDecided ctx={ctx} />
     </>
@@ -418,14 +435,15 @@ export function Missing({ ctx }) {
             {t('question')} {answered.current + 1} / {total}
           </span>
           <button className="linkish small" data-keep-speech onClick={() => (setHelp(true), say(q.help, {}, { id: 'help-' + key }))}>
-            ❓ {t('dontUnderstand')}
+            <Icon name="help" size={18} />
+            {t('dontUnderstand')}
           </button>
         </div>
         <QuestionBar done={answered.current} total={total} />
         <Spoken id={'q-' + key} as="h3" style={{ fontSize: '1.15rem' }} text={L(q)} />
         {help && <Spoken id={'help-' + key} as="div" className="banner info small" text={L(q.help)} />}
         {q.type === 'bool' && (
-          <div className="row">
+          <div className="pair">
             <button className="btn" onClick={() => answer(true)}>{t('yes')}</button>
             <button className="btn secondary" onClick={() => answer(false)}>{t('no')}</button>
           </div>

@@ -16,6 +16,7 @@ import { setCommandHandler } from './lib/voiceCommands.js';
 import { Start, Story, Confirm, Missing, Stopped, Checklist, Today, Letter, Ombudsman, Cases } from './screens/index.js';
 import { Progress, STAGE_OF } from './components/bits.jsx';
 import { verdictFirst, caseToday } from './lib/flow.js';
+import Icon from './components/Icon.jsx';
 
 export const EMPTY_FACTS = {
   product: 'credit_card',
@@ -433,7 +434,7 @@ export default function App() {
         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
           {screen !== 'start' && (
             <button className="backbtn" aria-label={ui('back', lang)} title={ui('back', lang)} onClick={() => window.history.back()}>
-              ←
+              <Icon name="back" size={20} stroke={2.4} />
             </button>
           )}
           <div className="brand" onClick={() => go('start')} title="Home">
@@ -442,13 +443,19 @@ export default function App() {
         </div>
         <div className="toggle" role="group" aria-label="Language">
           {LANGUAGES.map((l) => (
-            <button key={l.code} className={lang === l.code ? 'on' : ''} title={l.name} onClick={() => (stop(), setLangHint(null), setLang(l.code))}>
-              {l.label}
+            <button key={l.code} className={`${lang === l.code ? 'on' : ''} ${l.code === 'hd' ? 'deva' : ''}`} title={l.name} aria-label={l.name} aria-pressed={lang === l.code} onClick={() => (stop(), setLangHint(null), setLang(l.code))}>
+              {l.short || l.label}
             </button>
           ))}
         </div>
       </header>
       <main className="screen">
+        {c && screen !== 'start' && screen !== 'cases' && (c.demo || c.simDays > 0) && (
+          <div className="banner demo small">
+            {c.simDays > 0 ? ui('simulatedDate', lang) : ui('demoDate', lang)}: {fmtDate(today, info.dateLong)}
+            {c.demo ? ' · Demo Bank (sample)' : ''}
+          </div>
+        )}
         {stage != null && c && <Progress stage={stage} lang={lang} />}
         {langHint && (
           <div className="banner info small stack" role="alert" style={{ gap: 6 }}>
@@ -463,15 +470,10 @@ export default function App() {
             </div>
           </div>
         )}
-        {c && screen !== 'start' && screen !== 'cases' && (c.demo || c.simDays > 0) && (
-          <div className="banner demo small">
-            {c.simDays > 0 ? ui('simulatedDate', lang) : ui('demoDate', lang)}: {fmtDate(today, info.dateLong)}
-            {c.demo ? ' · Demo Bank (sample)' : ''}
-          </div>
-        )}
         {maskWarn && screen !== 'start' && (
-          <div className="banner warn small" role="alert">
-            🔒 {ui('maskedWarn', lang)}
+          <div className="banner warn small row" role="alert" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+            <Icon name="lock" size={18} />
+            <span>{ui('maskedWarn', lang)}</span>
           </div>
         )}
         <Screen ctx={ctx} />
@@ -482,7 +484,10 @@ export default function App() {
         )}
       </main>
       <footer className="disclaimer">
-        {ui('disclaimer', lang)} · {ui('safety', lang)}
+        <Icon name="lock" size={16} />
+        <span>
+          {ui('safety', lang)} {ui('disclaimer', lang)}
+        </span>
       </footer>
     </div>
   );
