@@ -9,7 +9,9 @@ import { maskSensitive } from '../../shared/mask.js';
 import banksDoc from '../../shared/banks.json';
 import contactsDoc from '../../shared/contacts.json';
 import { bankContact, cleanEmail } from '../../shared/contacts.js';
-import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow, Countdown } from '../components/bits.jsx';
+import { SpeakButton, CopyShare, FieldMsg, Spoken, useSpokenNow, Countdown, openGmailByVoice } from '../components/bits.jsx';
+import { SayChips } from '../components/VoiceNav.jsx';
+import { useVoiceActions } from '../lib/voiceCommands.js';
 import Icon from '../components/Icon.jsx';
 import { caseToday, showCountdown } from '../lib/flow.js';
 import Mic from '../components/Mic.jsx';
@@ -148,6 +150,24 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
     else say(aiFresh && ai.hi_deva ? ai.hi_deva : tpl.spoken.body, {}, { id: 'letter-' + kind });
   };
 
+  // Spoken commands for the letter: "letter padho", "Gmail kholo", "copy karo", "letter dikhao".
+  const sheet = useRef(null);
+  const subject = (tabKey === 'en' ? tpl.en : tpl.local).subject || tpl.en.subject;
+  useVoiceActions({
+    readLetter: readAloud,
+    showLetter: () => sheet.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    gmail: () => {
+      if (openGmailByVoice(shown, subject, sendTo)) flash(t('emailNote'), 7000);
+      else say(UI.tapGmail, {}, { id: 'tapGmail' });
+    },
+    copy: () => {
+      navigator.clipboard
+        .writeText(shown)
+        .then(() => flash(t('copied')))
+        .catch(() => say(UI.tapCopy, {}, { id: 'tapCopy' }));
+    },
+  });
+
   return (
     <div className="stack">
       {lang !== 'en' && (
@@ -159,7 +179,7 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
       <SendTo ctx={ctx} kind={kind} contact={contact} value={sendTo} setValue={setSendTo} />
       <div className="letter-actions">
         <SpeakButton lang={lang} onSpeak={readAloud} />
-        <CopyShare text={shown} title={(tabKey === 'en' ? tpl.en : tpl.local).subject || tpl.en.subject} lang={lang} to={sendTo} onEmail={() => flash(t('emailNote'), 7000)} />
+        <CopyShare text={shown} title={subject} lang={lang} to={sendTo} onEmail={() => flash(t('emailNote'), 7000)} />
       </div>
       {editing ? (
         <div className="stack" style={{ gap: 8 }}>
@@ -169,7 +189,7 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
           </div>
         </div>
       ) : (
-        <div className={`card letter ${now?.id === 'letter-' + kind ? 'speaking-block' : ''}`}>{shown}</div>
+        <div ref={sheet} className={`card letter ${now?.id === 'letter-' + kind ? 'speaking-block' : ''}`}>{shown}</div>
       )}
       <div className="small muted">{edited ? t('editedNote') : aiFresh ? t('aiNote') : t('templateNote')}</div>
       {!editing && (
@@ -203,7 +223,10 @@ function LetterView({ ctx, kind, micOn = true, hint = null }) {
         )}
         {/* The screen's one mic: spoken commands ("Koi jawab nahi aaya") are handled first; anything else is a change request. */}
         {sttReady && micOn && (
-          <Mic lang={lang} sttReady compact onLangHint={onLangHint} onText={(tx) => (llmReady ? setChange((p) => (p ? p + ' ' : '') + tx) : flash(t('needKeyForChange')))} />
+          <>
+            <Mic lang={lang} sttReady compact say={say} onLangHint={onLangHint} onText={(tx) => (llmReady ? setChange((p) => (p ? p + ' ' : '') + tx) : flash(t('needKeyForChange')))} />
+            <SayChips chips={kind === 'bank' ? ['cmdRead', 'cmdGmail', 'cmdSent'] : ['cmdRead', 'cmdGmail']} lang={lang} />
+          </>
         )}
       </div>
     </div>
@@ -225,19 +248,25 @@ function summarize(ev) {
 export function Letter({ ctx }) {
   const { t, L, lang, c, ev, go, markSent, simulate31, today, say, date } = ctx;
   const spoke = useRef(false);
+  // With a mic, the intro is short and the spoken commands follow ("'letter padho' boliye"); without one,
+  // it points at the Listen button as before.
+  const introKey = ctx.sttReady ? 'letterIntroShort' : 'letterIntro';
   const [num, setNum] = useState(c.facts.bankComplaintNumber || '');
   const [sentDate, setSentDate] = useState(c.facts.bankComplaintDate || today);
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
-    say('letterIntro');
+    say(introKey, {}, { then: UI.pLetter });
   }, [say]);
+  const sent = () => markSent({ number: num.trim(), date: sentDate });
+  useVoiceActions({ sent: c.facts.complainedToBank ? undefined : sent });
   const issuer = c.facts.issuer || pick({ en: 'the bank', hi: 'bank', hd: 'बैंक' }, lang);
 
   return (
     <>
       <h2>{t('letterTitle')}</h2>
-      <Spoken id="letterIntro" as="p" className="spoken-line small" text={t('letterIntro')} />
+      <Spoken id={introKey} as="p" className="spoken-line small" text={t(introKey)} />
+      {ctx.sttReady && <div className="prompt small" data-prompt>{t('pLetter')}</div>}
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
       <LetterView ctx={ctx} kind="bank" hint={t('noReplyHint')} />
       {!c.facts.complainedToBank && (
@@ -272,7 +301,7 @@ export function Letter({ ctx }) {
               {t('complaintDate')}
               <input type="date" value={sentDate} max={today} onChange={(e) => setSentDate(e.target.value)} />
             </label>
-            <button className="btn big" onClick={() => markSent({ number: num.trim(), date: sentDate })}>
+            <button className="btn big" onClick={sent}>
               <Icon name="check" size={22} stroke={2.6} />
               {t('markSent')}
             </button>
@@ -330,7 +359,7 @@ function DetailsCard({ keys, ctx }) {
     setHeard(tx);
     const open = keys.filter((k) => k !== 'bankComplaintDate');
     const routed = routeDetails(tx, open);
-    if (!Object.keys(routed).length) return say(UI.notUnderstood, {}, { id: 'details-unclear' });
+    if (!Object.keys(routed).length) return false; // the mic re-asks
     setVals((v) => ({ ...v, ...routed }));
     const errsNow = Object.entries(routed).map(([k, val]) => [k, save(k, val)]).filter(([, e]) => e);
     if (errsNow.length) say(errsNow[0][1], {}, { id: 'err-' + errsNow[0][0] });
@@ -342,7 +371,7 @@ function DetailsCard({ keys, ctx }) {
       {sttReady && (
         <div className="stack" style={{ gap: 4 }}>
           <div className="small muted">{t('detailsVoiceHint')}</div>
-          <Mic lang={lang} sttReady compact roman onLangHint={onLangHint} onText={onVoice} />
+          <Mic lang={lang} sttReady compact roman say={say} showHeard={false} onLangHint={onLangHint} onText={onVoice} />
           {heard && <div className="small muted">“{heard}”</div>}
         </div>
       )}
@@ -389,7 +418,8 @@ export function Ombudsman({ ctx }) {
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
-    if (ev.step === 'ombudsman') say('omb', { days: tl.daysLeft, last: lang === 'en' ? date(tl.lastDay, true) : fmtDate(tl.lastDay, 'deva') });
+    if (ev.step === 'ombudsman')
+      say('omb', { days: tl.daysLeft, last: lang === 'en' ? date(tl.lastDay, true) : fmtDate(tl.lastDay, 'deva') }, { then: ev.missingForOmbudsman.length ? undefined : UI.pOmb });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

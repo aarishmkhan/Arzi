@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { StatusPill, SpeakButton, Spoken, useSpokenNow, toneOf } from '../components/bits.jsx';
 import Icon from '../components/Icon.jsx';
+import VoiceNav from '../components/VoiceNav.jsx';
+import { useVoiceActions } from '../lib/voiceCommands.js';
 import { fmtDate } from '../../shared/dates.js';
 import { UI, pick, fillText } from '../config/strings.js';
 import { reminderEvents, buildICS, REMINDER_TEXT } from '../../shared/reminders.js';
@@ -81,6 +83,8 @@ export function HowDecided({ ctx, open = false }) {
 export function Checklist({ ctx }) {
   const { t, L, lang, ev, say, go } = ctx;
   const spoke = useRef(false);
+  const next = () => go(ev.step === 'ombudsman' || ev.step === 'wait' ? 'omb' : 'today');
+  useVoiceActions({ next });
   const results = [...ev.results].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   // The deciding rule (late fee, or failed transaction) is the one read aloud.
   const late = ev.results.find((r) => r.check === 'lateFee' || r.check === 'failedTxn');
@@ -98,7 +102,8 @@ export function Checklist({ ctx }) {
       en.push(first.en);
       hd.push(first.hd);
     }
-    if (en.length) say({ en: en.join(' '), hd: hd.join(' ') }, {}, { id: 'check' });
+    if (en.length) say({ en: en.join(' '), hd: hd.join(' ') }, {}, { id: 'check', then: UI.pCheck });
+    else if (ctx.sttReady) say(UI.pCheck, {}, { id: 'prompt' });
   };
 
   const now = useSpokenNow();
@@ -137,10 +142,11 @@ export function Checklist({ ctx }) {
           </ul>
         </details>
       )}
-      <button className="btn big" onClick={() => go(ev.step === 'ombudsman' || ev.step === 'wait' ? 'omb' : 'today')}>
+      <button className="btn big" onClick={next}>
         {t('todayTitle')}
         <Icon name="next" size={20} stroke={2.4} />
       </button>
+      <VoiceNav ctx={ctx} prompt={UI.pCheck} onYes={next} />
     </>
   );
 }
@@ -214,12 +220,17 @@ export function Today({ ctx }) {
   const tl = ev.timeline;
   const spokenDate = (iso) => fmtDate(iso, lang === 'en' ? 'enLong' : 'deva');
 
+  const toLetter = ev.step === 'complain' || ev.step === 'wait';
+  const next = () => go(toLetter ? 'letter' : 'omb');
+  const prompt = toLetter ? UI.pTodayLetter : UI.pTodayOmb;
+  useVoiceActions({ next, showLetter: toLetter ? next : undefined, readLetter: toLetter ? next : undefined });
   const line = () => {
-    if (ev.step === 'complain') say('todayComplain', { issuer: issuerSpoken });
-    else if (ev.step === 'wait') say('todayWait', { date: spokenDate(tl.deadline) });
+    if (ev.step === 'complain') say('todayComplain', { issuer: issuerSpoken }, { then: prompt });
+    else if (ev.step === 'wait') say('todayWait', { date: spokenDate(tl.deadline) }, { then: prompt });
+    else if (ctx.sttReady) say(prompt, {}, { id: 'prompt' });
   };
   useEffect(() => {
-    ctx.prefetchSay('letterIntro'); // next screen's line, ready before the user taps
+    ctx.prefetchSay(ctx.sttReady ? 'letterIntroShort' : 'letterIntro', {}, { then: UI.pLetter }); // next screen's line, ready before the user taps
     if (spoke.current) return;
     spoke.current = true;
     line();
@@ -253,17 +264,11 @@ export function Today({ ctx }) {
       </div>
       {c.goodwill && ev.verdict === 'allowed' && <div className="banner warn small">{t('todayGoodwill')}</div>}
       <Timeline ev={ev} ctx={ctx} />
-      {ev.step === 'complain' || ev.step === 'wait' ? (
-        <button className="btn big" onClick={() => go('letter')}>
-          {t('seeLetter')}
-          <Icon name="next" size={20} stroke={2.4} />
-        </button>
-      ) : (
-        <button className="btn big" onClick={() => go('omb')}>
-          {t('ombTitle')}
-          <Icon name="next" size={20} stroke={2.4} />
-        </button>
-      )}
+      <button className="btn big" onClick={next}>
+        {t(toLetter ? 'seeLetter' : 'ombTitle')}
+        <Icon name="next" size={20} stroke={2.4} />
+      </button>
+      <VoiceNav ctx={ctx} prompt={prompt} onYes={next} />
     </>
   );
 }

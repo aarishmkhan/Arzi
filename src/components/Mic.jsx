@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { transcribe, errorText } from '../lib/api.js';
-import { ui, pick, MIC } from '../config/strings.js';
+import { ui, pick, MIC, UI } from '../config/strings.js';
 import { langInfo } from '../config/languages.js';
 import { holdSpeech } from '../lib/tts.js';
 import { detectSpokenLanguage } from '../lib/langDetect.js';
@@ -23,22 +23,29 @@ const MAX_MS = 90000;
 const tt = (k, lang) => pick(MIC[k], lang);
 
 /**
- * onText(text, result)      what was heard (Roman Hindi in 'hi' mode, Devanagari in 'hd')
- * onUnclear()               nothing usable was heard (the parent may also speak a prompt)
+ * onText(text, result)      what was heard (Roman Hindi in 'hi' mode, Devanagari in 'hd'). Return false
+ *                           if it was not a usable reply here: the mic then re-asks, like for unclear speech.
+ * onUnclear(msg, info)      nothing usable was heard. msg is the re-ask line ({en, hi, hd}), from a ladder:
+ *                           silence → "I didn't hear anything"; first miss → "say it again, shorter";
+ *                           second miss on → "tap a button or type". info = { kind: 'silence'|'unclear', misses }
+ * say                       ctx.say: when given, the mic speaks its own re-ask lines (if there is no onUnclear)
+ * showHeard                 show "You said: …" under the mic (default true)
  * onError(msg)              speech-to-text failed or was too slow; msg is {en, hi, hd}. Without
  *                           onError the mic shows the message itself.
  * onStart()                 the user tapped the mic (e.g. to cancel a pending auto-send)
  * onLangHint(code)          the user seems to be speaking another language than the mode
- * If onUnclear is not given, the mic shows the "say it again or type" message itself.
+ * If onUnclear is not given, the mic shows (and, with say, speaks) the re-ask line itself.
  *
  * Arzi stays silent from the first tap until the transcript is back (holdSpeech),
  * so nothing is spoken over the user or while their words are being processed.
  */
-export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStart, onLangHint, compact = false, roman = false }) {
+export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStart, onLangHint, say, showHeard = true, compact = false, roman = false }) {
   const [state, setState] = useState('idle'); // idle | starting | rec | busy
   const [mode, setMode] = useState('hold'); // hold | tap
   const [level, setLevel] = useState(0);
   const [err, setErr] = useState('');
+  const [heard, setHeard] = useState('');
+  const misses = useRef(0); // replies in a row that could not be used: the re-ask gets more helpful
   const r = useRef({}); // recorder, stream, audio context, timers, flags
 
   const mounted = useRef(true);
@@ -159,11 +166,18 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStar
       setErr(tt('noSound', lang));
       return;
     }
-    const unclear = () => (onUnclear ? onUnclear() : setErr(ui('notUnderstood', lang)));
+    // Nothing above the room's noise at all is silence; something we could not use is unclear.
+    const unclear = (kind = 'unclear') => {
+      misses.current += 1;
+      const msg = kind === 'silence' ? UI.micSilence : misses.current >= 2 ? UI.micUnclear2 : UI.micUnclear1;
+      if (onUnclear) return onUnclear(msg, { kind, misses: misses.current });
+      setErr(pick(msg, lang));
+      say?.(msg, {}, { id: 'mic-help' });
+    };
     if (ms < 500 || blob.size < 1500 || (s.ctx && s.maxLevel < 0.012)) {
       unhold();
       setState('idle');
-      unclear();
+      unclear(s.heard ? 'unclear' : 'silence');
       return;
     }
     setState('busy');
@@ -181,11 +195,18 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStar
       return;
     }
     const text = (res.text || '').trim();
-    if (!text || res.unclear) return unclear();
-    if (runCommand(res.original || text) || runCommand(text)) return; // "speak in English", "Koi jawab nahi aaya"
-    const heard = detectSpokenLanguage(res.original || text);
-    if (onLangHint && heard && heard !== (lang === 'en' ? 'en' : 'hi')) onLangHint(heard);
-    onText(text, res);
+    if (!text || res.unclear) return unclear(s.heard ? 'unclear' : 'silence');
+    setHeard(text); // "You said: …", so the user sees what Arzi heard
+    setErr('');
+    // Commands first ("aage", "dobara boliye", "letter padho", "speak in English", …): see lib/voiceCommands.js.
+    if (runCommand(res.original || text) || runCommand(text)) {
+      misses.current = 0;
+      return;
+    }
+    const spokeLang = detectSpokenLanguage(res.original || text);
+    if (onLangHint && spokeLang && spokeLang !== (lang === 'en' ? 'en' : 'hi')) onLangHint(spokeLang);
+    if (onText(text, res) === false) return unclear();
+    misses.current = 0;
   }
 
   function onDown(e) {
@@ -241,6 +262,11 @@ export default function Mic({ lang, sttReady, onText, onUnclear, onError, onStar
         </div>
       )}
       <div className="small muted" style={{ textAlign: 'center' }}>{label}</div>
+      {showHeard && heard && state === 'idle' && (
+        <div className="small muted heard" data-heard>
+          {ui('youSaid', lang)}: “{heard}”
+        </div>
+      )}
       {err && <div className="banner err small">{err}</div>}
     </div>
   );

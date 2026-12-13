@@ -102,10 +102,32 @@ The AI is used for three jobs: **speech to text, pulling facts out of a story, a
 
 ## Voice-first
 
-- **By voice:** the story, "haan", every question (including multiple choice), all the Ombudsman details in one sentence, letter changes, and these commands:
-  - *"Koi jawab nahi aaya" / "no reply came"*: the bank didn't reply, so jump to the Ombudsman step;
-  - *"speak in English" / "Hindi mein boliye"*: switch the language.
-- **Asked aloud:** every question, the "Sahi hai?" check, the verdict, today's step and the letter.
+You can talk your way through every screen. Every button still works, and with no key the screens are exactly as before.
+
+- **A mic on every screen.** The verdict, rule check and Today screens have one too. Arzi ends each screen by saying what you can reply ("Bank ko letter likhein? 'Haan' boliye."). The same words are shown as chips under the mic ("Boliye: haan · dobara · peeche").
+- **Answers save themselves.** A spoken answer to a question is saved without a Save tap. Arzi says back what it understood before the next question: "7 नवंबर, ठीक है। …". "You said: …" under the mic shows the exact words it heard.
+- **When Arzi doesn't understand**, it gets more helpful each time:
+  - first miss: "say it again, a little shorter";
+  - second miss: "tap a button or type it";
+  - silence: "I didn't hear anything".
+
+  On the confirm screen, a bare "nahi" gets "Kya badalna hai?" in reply.
+- **Commands** (`src/lib/voiceCommands.js`, plain code). A command must be the whole phrase, so an answer that merely contains the word is never taken as one. They work in English, Roman Hindi and Devanagari:
+
+  | Say | What happens |
+  |---|---|
+  | *aage / next* | the screen's main step |
+  | *peeche / go back* | the previous screen |
+  | *dobara boliye / repeat* | Arzi says its last line again |
+  | *ruko / stop* | Arzi stops talking |
+  | *samjhaiye / explain* | the question explained |
+  | *pata nahi / skip* | skip an optional question (or explain a required one) |
+  | *letter dikhao / letter padho* | show / read the letter |
+  | *Gmail kholo* | Gmail opens with the letter (or Arzi asks for a tap, if the browser blocks it) |
+  | *copy karo* | the letter is copied |
+  | *maine bhej diya* | the letter is marked as sent |
+  | *koi jawab nahi aaya* | the bank didn't reply: on to the Ombudsman step |
+  | *speak in English / Hindi mein boliye* | switch the language |
 - **Three display modes:** English, Hindi in Roman script, and हिन्दी in Devanagari. Both Hindi modes use the same words, and Arzi speaks exactly what is on the screen.
 
 ---
@@ -176,6 +198,8 @@ The Round 2 submission is tagged `round2-submission`. See everything since with 
 | #12 | **Streamlined UI**: one line through the stages, a big mic, a full-width verdict, line icons, bundled fonts |
 | #13 | **Hosting on Vercel**, so the mic works on a phone over HTTPS |
 | #14 | **Email the letter through Gmail** (the app on a phone, the website on a computer) to the bank's complaint address. The address is copied from the bank's own website (`shared/contacts.json`, with the source page and the date checked) for HDFC, ICICI, SBI Card and Kotak; Axis gets a link to its complaint form. For other banks the user types the address. The Ombudsman screen shows RBI's CRPC postal address |
+| #15 | **No full stop** at the end of spoken names and bank names |
+| #16 | **Talk your way through every screen**: a mic and a spoken next step on every screen, voice commands, answers echoed back, a re-ask ladder |
 
 ---
 
@@ -203,7 +227,7 @@ Keys stay on the server. The browser never sees them.
 npm install
 npm run build
 npm start          # http://localhost:3000
-npm test           # 117 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
+npm test           # 127 tests: rules, dates, both rulebooks, parser, masking, fallbacks, voice, letters
 ```
 
 For development, run `npm start` and `npm run dev` together. Vite on :5173 passes `/api` to :3000.

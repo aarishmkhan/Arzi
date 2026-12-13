@@ -177,13 +177,19 @@ export function speechText(text, bcp47 = 'hi-IN') {
     .replace(/(\d),(?=\d)/g, '$1');
 }
 
-export async function speak(rawText, bcp47 = 'hi-IN', { id = null } = {}) {
+/**
+ * lead: a short line said first ("7 नवंबर, ठीक है।"). With the server voice it is its own audio, so the
+ * line after it still plays from the prefetched cache instead of waiting for a new, longer request.
+ */
+export async function speak(rawText, bcp47 = 'hi-IN', { id = null, lead = '' } = {}) {
   if (!rawText || speechHeld()) return 'ok';
-  const text = speechText(rawText, bcp47);
+  const leadText = lead ? speechText(lead, bcp47) : '';
+  const main = speechText(rawText, bcp47);
+  const text = leadText ? `${leadText} ${main}` : main;
   stop();
   const mine = gen;
   if (usingCloudVoice()) {
-    const r = await speakCloud(text, bcp47, mine, id);
+    const r = await speakCloud(main, bcp47, mine, id, leadText);
     if (r === 'ok' || mine !== gen) return 'ok';
     // server voice failed: fall back to the browser's voice below
   }
@@ -323,9 +329,10 @@ function withLimit(p, ms) {
 }
 
 /** Play text with the server voice, chunk by chunk (next chunk fetched while one plays). */
-async function speakCloud(text, bcp47, mine, id) {
+async function speakCloud(text, bcp47, mine, id, leadText = '') {
   const lang = bcp47.startsWith('hi') ? 'hi' : 'en';
   const chunks = chunkSentences(text);
+  if (leadText) chunks.unshift({ text: leadText, sentences: [], first: 0, lead: true }); // not highlighted
   const n = chunks.reduce((k, c) => k + c.sentences.length, 0);
   aborter = new AbortController();
   const signal = aborter.signal;
@@ -353,7 +360,7 @@ async function speakCloud(text, bcp47, mine, id) {
     next?.catch(() => {});
     const a = new Audio(url);
     audioEl = a;
-    if (id) {
+    if (id && !chunks[i].lead) {
       // Highlight follows the audio: the sentence whose share of the text has been played.
       const chunk = chunks[i];
       let shown = chunk.first;

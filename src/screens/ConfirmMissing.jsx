@@ -11,21 +11,13 @@ import { fmtDate } from '../../shared/dates.js';
 import { langInfo } from '../config/languages.js';
 import { QuestionBar, FieldMsg, Spoken, useSpokenNow, StatusPill } from '../components/bits.jsx';
 import Icon from '../components/Icon.jsx';
-import { verdictFirst, verdictLook, pickOption } from '../lib/flow.js';
+import { verdictFirst, verdictLook, pickOption, echoFor } from '../lib/flow.js';
 import { SAY, pick } from '../config/strings.js';
 import { HowDecided } from './CheckToday.jsx';
+import { yesNo, useVoiceActions } from '../lib/voiceCommands.js';
+import VoiceNav, { SayChips } from '../components/VoiceNav.jsx';
 
-// Word edges written as (?<![\p{L}\p{M}]) / (?![\p{L}\p{M}]): JavaScript's \b only knows English letters,
-// so "हाँ\b" can never match (that bug made a spoken Devanagari "yes" fail).
-const YES = /^\s*(haan|ha|haa|haanji|han|hān|yes|yeah|yep|sahi|theek|thik|bilkul|ji haan|ji|हाँ|हां|हा|सही|ठीक|बिल्कुल|जी)(?![\p{L}\p{M}])/iu;
-const NO = /(?<![\p{L}\p{M}])(nahi|nahin|nai|no|nope|नहीं|नही|ना)(?![\p{L}\p{M}])/iu;
-
-/** "haan" / "nahi" (any script) → true / false, or null if unclear. */
-export function yesNo(text) {
-  if (NO.test(text)) return false;
-  if (YES.test(text)) return true;
-  return null;
-}
+export { yesNo }; // lives in lib/voiceCommands.js, so the voice bar on other screens can use it
 
 /** Spoken or typed answer → value for a question type, before field checks. */
 function fromSpeech(key, type, text, today) {
@@ -107,8 +99,9 @@ export function Confirm({ ctx }) {
   const { t, L, lang, c, say, updateFacts, update, confirmed, sttReady, llmReady, today, onLangHint, flash } = ctx;
   const f = c.facts;
   const [editing, setEditing] = useState(null);
-  const [heard, setHeard] = useState('');
+  const [fixAsk, setFixAsk] = useState(false); // "nahi" alone: ask what to change
   const spoke = useRef(false);
+  useVoiceActions({ next: confirmed });
   const ftx = complaintTypeOf(f).id === 'failed_txn';
   const canSummarise = !!(f.dueDate && f.paymentDate && f.lateFee);
   const canSummariseTxn = ftx && !!(f.paymentDate && Number(f.txnAmount) > 0);
@@ -139,11 +132,18 @@ export function Confirm({ ctx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Spoken reply on the confirm screen: "haan" confirms, anything else is a correction.
+  // Spoken reply on the confirm screen: "haan" confirms, a bare "nahi" asks what to change, anything else
+  // is a correction (sent to the AI extractor with the current facts, when there is a key).
   async function onVoice(text) {
-    setHeard(text);
-    if (yesNo(text) === true) return confirmed();
-    if (!llmReady) return;
+    const yn = yesNo(text);
+    if (yn === true) return confirmed();
+    if (yn === false && text.trim().split(/\s+/).length <= 3) {
+      setFixAsk(true);
+      say(UI.whatToFix, {}, { id: 'whatToFix' });
+      return;
+    }
+    if (!llmReady) return false;
+    setFixAsk(false);
     const r = await extractFacts({ text, lang: lang === 'en' ? 'en' : 'hi', today, facts: f, mode: 'correction' });
     if (r?.facts) updateFacts(Object.fromEntries(Object.entries(r.facts).filter(([, v]) => v != null && v !== '')));
     else if (r?.error) flash(L(errorText(r, 'fix')), 7000);
@@ -185,8 +185,9 @@ export function Confirm({ ctx }) {
       {sttReady && (
         <div className="card stack">
           <div className="small muted">{t('confirmVoiceHint')}</div>
-          <Mic lang={lang} sttReady compact onText={onVoice} onLangHint={onLangHint} />
-          {heard && <div className="small muted">“{heard}”</div>}
+          <Mic lang={lang} sttReady compact say={say} onText={onVoice} onLangHint={onLangHint} />
+          <SayChips chips={['cmdYes', 'cmdNo', 'cmdRepeat']} lang={lang} />
+          {fixAsk && <Spoken id="whatToFix" as="div" className="banner info small" text={t('whatToFix')} />}
         </div>
       )}
       {c.story && (
@@ -263,14 +264,29 @@ function Verdict({ ctx, onDone }) {
       : v === 'allowed'
         ? [UI.verdictAllowedTitle, ev.paidEnough === false ? UI.verdictAllowedMin : fillTextObj(UI.verdictAllowedLate, { days }), UI.verdictAllowedNext]
         : [VERDICT.unassessed.title, VERDICT.unassessed.body];
+  const seen = (patch = {}) => (update({ verdictSeen: true, ...patch }), onDone?.());
+  // The two answers to the verdict: go on (write to the bank), or stop here. "Stop" only where the rules
+  // don't back the user (fee allowed, transaction not late yet).
+  const canStop = (ftx && v !== 'wrong') || v === 'allowed';
+  const goOn = () => {
+    if (v === 'allowed') {
+      const fee = Number(c.facts.lateFee) || 0;
+      if (fee) updateFacts({ reliefSought: `As a goodwill gesture, waive the late fee of ${money(fee)}${c.facts.gst ? ` and the GST of ${money(c.facts.gst)} on it` : ''}.` });
+      return seen({ goodwill: true });
+    }
+    seen();
+  };
+  const stopHere = () => (seen({ stopped: true }), go('stopped'));
+  // What Arzi asks after the verdict, said and shown with the mic.
+  const prompt = canStop ? (v === 'early' ? UI.pVerdictEarly : UI.pVerdictChoice) : UI.pVerdictGo;
+  useVoiceActions({ next: goOn });
   const spoke = useRef(false);
   useEffect(() => {
     if (spoke.current) return;
     spoke.current = true;
-    say({ en: lines.map((o) => o.en).join(' '), hd: lines.map((o) => o.hd).join(' ') }, {}, { id: 'verdict' });
+    say({ en: lines.map((o) => o.en).join(' '), hd: lines.map((o) => o.hd).join(' ') }, {}, { id: 'verdict', then: prompt });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const seen = (patch = {}) => (update({ verdictSeen: true, ...patch }), onDone?.());
   // Same pill and colour as the late-fee row on the rule check: a wrong fee is red, "In your favour".
   const { status, rule } = verdictLook(ev);
   const now = useSpokenNow();
@@ -301,38 +317,23 @@ function Verdict({ ctx, onDone }) {
       )}
     </div>
     <div className="verdict-actions">
-      {ftx && v !== 'wrong' ? (
+      {canStop ? (
         <div className="stack" style={{ gap: 8 }}>
-          <button className="btn" onClick={() => seen()}>
-            {t(v === 'early' ? 'ftWriteNow' : 'verdictStill')}
+          <button className="btn" onClick={goOn}>
+            {t(ftx && v === 'early' ? 'ftWriteNow' : 'verdictStill')}
           </button>
-          <button className="btn secondary" onClick={() => (seen({ stopped: true }), go('stopped'))}>
-            {t('verdictStop')}
-          </button>
-        </div>
-      ) : v === 'allowed' ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <button
-            className="btn"
-            onClick={() => {
-              const fee = Number(c.facts.lateFee) || 0;
-              if (fee) updateFacts({ reliefSought: `As a goodwill gesture, waive the late fee of ${money(fee)}${c.facts.gst ? ` and the GST of ${money(c.facts.gst)} on it` : ''}.` });
-              seen({ goodwill: true });
-            }}
-          >
-            {t('verdictStill')}
-          </button>
-          <button className="btn secondary" onClick={() => (seen({ stopped: true }), go('stopped'))}>
+          <button className="btn secondary" onClick={stopHere}>
             {t('verdictStop')}
           </button>
         </div>
       ) : (
-        <button className="btn big" onClick={() => seen()}>
+        <button className="btn big" onClick={goOn}>
           {t('verdictContinue')}
           <Icon name="next" size={20} stroke={2.4} />
         </button>
       )}
     </div>
+    <VoiceNav ctx={ctx} prompt={prompt} onYes={goOn} onNo={canStop ? stopHere : undefined} chips={canStop ? ['cmdYes', 'cmdNo', 'cmdRepeat'] : ['cmdYes', 'cmdRepeat', 'cmdBack']} />
     </>
   );
 }
@@ -354,6 +355,20 @@ export function Missing({ ctx }) {
   const [help, setHelp] = useState(false);
   const asked = useRef('');
   const answered = useRef(0);
+  const echo = useRef(null); // said before the next question: "7 November, theek hai."
+  const showHelp = () => {
+    if (!q) return false;
+    setHelp(true);
+    say(q.help, {}, { id: 'help-' + key });
+  };
+  const skip = () => ((answered.current += 1), update({ skipped: [...(c.skipped || []), key] }));
+  // "samjhaiye" explains the question; "pata nahi" skips an optional one (or explains a required one);
+  // "aage" saves what is in the box.
+  useVoiceActions({
+    help: showHelp,
+    skip: () => (!q ? false : q.optional ? skip() : showHelp()),
+    next: () => (q && String(v).trim() ? answer(String(v).trim()) : false),
+  });
 
   // Generate the voice for the upcoming questions now, so each plays without delay.
   useEffect(() => {
@@ -373,7 +388,9 @@ export function Missing({ ctx }) {
       setErr(null);
       setWarn(null);
       setHelp(false);
-      say(q, {}, { id: 'q-' + key });
+      const e = echo.current;
+      echo.current = null;
+      say(q, {}, { id: 'q-' + key, lead: e });
     }
   }, [key, q, go, say, showVerdict]);
 
@@ -401,28 +418,29 @@ export function Missing({ ctx }) {
       return;
     }
     answered.current += 1;
+    echo.current = echoFor(q, r.value);
     if (key === 'paidInFull' && r.value === true && c.facts.billAmount && c.facts.paidAmount == null) {
       updateFacts({ paidInFull: true });
     } else updateFacts({ [key]: r.value });
   };
+  // A spoken answer is saved straight away (no Save tap), then echoed back before the next question.
+  // Returning false tells the mic it was not a usable answer, so it re-asks (more helpfully each time).
   const onVoice = (tx) => {
     setErr(null);
     if (q.type === 'bool') {
       const yn = yesNo(tx);
-      if (yn == null) return fail(UI.notUnderstood);
-      return answer(yn);
+      if (yn == null) return false;
+      return void answer(yn);
     }
     if (q.type === 'choice') {
       const opt = pickOption(q, tx) || (key === 'bankReply' && yesNo(tx) === false ? q.options[0] : null);
-      if (!opt) return fail(UI.notUnderstood);
-      return answer(opt.value);
+      if (!opt) return false;
+      return void answer(opt.value);
     }
     const val = fromSpeech(key, q.type, tx, today);
-    if (q.type === 'date') {
-      if (!val) return fail(UI.notUnderstood);
-      return answer(val);
-    }
+    if (!String(val).trim()) return false;
     setV(val);
+    answer(val);
   };
   const demoAns = c.demo ? DEMO_ANSWERS[key] : undefined;
   const total = answered.current + queue.length;
@@ -435,7 +453,7 @@ export function Missing({ ctx }) {
           <span className="spacer">
             {t('question')} {answered.current + 1} / {total}
           </span>
-          <button className="linkish small" data-keep-speech onClick={() => (setHelp(true), say(q.help, {}, { id: 'help-' + key }))}>
+          <button className="linkish small" data-keep-speech onClick={showHelp}>
             <Icon name="help" size={18} />
             {t('dontUnderstand')}
           </button>
@@ -478,7 +496,7 @@ export function Missing({ ctx }) {
             <div className="row">
               <button className="btn" disabled={!String(v).trim()} onClick={() => answer(String(v).trim())}>{t('save')}</button>
               {q.optional && (
-                <button className="btn ghost" onClick={() => ((answered.current += 1), update({ skipped: [...(c.skipped || []), key] }))}>{t('skip')}</button>
+                <button className="btn ghost" onClick={skip}>{t('skip')}</button>
               )}
             </div>
           </>
@@ -491,7 +509,10 @@ export function Missing({ ctx }) {
         )}
         {/* A name goes into the English letter, so it is transcribed in Roman letters even in Devanagari mode. */}
         {sttReady && (
-          <Mic lang={lang} sttReady compact roman={key === 'name'} onText={onVoice} onLangHint={onLangHint} onUnclear={() => fail(UI.notUnderstood)} onError={fail} />
+          <>
+            <Mic lang={lang} sttReady compact roman={key === 'name'} onText={onVoice} onLangHint={onLangHint} onUnclear={fail} onError={fail} />
+            <SayChips chips={[...(q.type === 'bool' ? ['cmdYes', 'cmdNo'] : []), 'cmdHelp', ...(q.optional ? ['cmdSkip'] : []), 'cmdRepeat']} lang={lang} />
+          </>
         )}
       </div>
     </>
