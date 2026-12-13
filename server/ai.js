@@ -5,7 +5,7 @@
 //   3. draft letters from confirmed facts.
 // It never decides whether a rule passes; shared/engine.js does that.
 
-import { config, TIMEOUTS } from './config.js';
+import { config, TIMEOUTS, hasSttPrimary, hasSttBackup, providerName } from './config.js';
 
 /** kind tells the browser which message to show: timeout | network | key | busy | failed. */
 export class ProviderError extends Error {
@@ -70,18 +70,18 @@ export function adaptToError(payload, message) {
 export const isReasoningModel = (model) => /^(o\d|gpt-([5-9]|\d{2}))/i.test(model || '');
 
 /** Speech-to-text. `lang` is the toggle's language, used as the model's hint. */
-export async function transcribeAudio(buffer, mime, lang) {
+export async function transcribeAudio(buffer, mime, lang, provider = config.stt, ms = TIMEOUTS.stt) {
   const type = (mime || 'audio/webm').split(';')[0];
-  const fields = { model: config.stt.model, prompt: STT_PROMPT, temperature: '0', response_format: 'json' };
+  const fields = { model: provider.model, prompt: STT_PROMPT, temperature: '0', response_format: 'json' };
   if (lang) fields.language = lang;
   return withTimeout(async (signal) => {
     for (let attempt = 0; attempt < 4; attempt++) {
       const form = new FormData();
       form.append('file', new Blob([buffer], { type }), `speech.${EXT[type] || 'webm'}`);
       for (const [k, v] of Object.entries(fields)) form.append(k, v);
-      const res = await fetch(`${config.stt.baseUrl}/audio/transcriptions`, {
+      const res = await fetch(`${provider.baseUrl}/audio/transcriptions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${config.stt.apiKey}` },
+        headers: { Authorization: `Bearer ${provider.apiKey}` },
         body: form,
         signal,
       });
@@ -91,7 +91,52 @@ export async function transcribeAudio(buffer, mime, lang) {
       throw new ProviderError(explain(res.status, body), res.status);
     }
     throw new ProviderError('Speech-to-text rejected the request.', 400);
-  }, TIMEOUTS.stt);
+  }, ms);
+}
+
+/** After the main speech-to-text fails, go straight to the backup for this long (no second wait on every sentence). */
+export const STT_SKIP_MS = 120000;
+let mainDownUntil = 0;
+export const resetSttFailover = () => (mainDownUntil = 0);
+
+const sttTag = (p, backup) => ({ provider: providerName(p.baseUrl), model: p.model, backup });
+
+/**
+ * Speech-to-text with a backup (Groq by default). The main provider gets a shorter time limit
+ * when a backup exists; if it fails for any reason (time-out, no network, key, rate limit, error),
+ * the same recording goes to the backup. For 2 minutes after a failure the backup is tried first.
+ * Silence or noise is not a failure: an empty transcript is returned as is.
+ * @returns {{ text: string, used: { provider, model, backup: boolean } }}
+ */
+export async function transcribeWithBackup(buffer, mime, lang, { now = Date.now } = {}) {
+  const main = hasSttPrimary() ? config.stt : null;
+  const backup = hasSttBackup() ? config.sttBackup : null;
+  if (!backup) return { text: await transcribeAudio(buffer, mime, lang, main, TIMEOUTS.stt), used: sttTag(main, false) };
+  if (!main) return { text: await transcribeAudio(buffer, mime, lang, backup, TIMEOUTS.stt), used: sttTag(backup, false) };
+
+  const tryMain = async () => {
+    const text = await transcribeAudio(buffer, mime, lang, main, TIMEOUTS.sttFirst);
+    mainDownUntil = 0;
+    return { text, used: sttTag(main, false) };
+  };
+  const tryBackup = async () => ({ text: await transcribeAudio(buffer, mime, lang, backup, TIMEOUTS.sttBackup), used: sttTag(backup, true) });
+
+  if (now() < mainDownUntil) {
+    // The main one failed a moment ago: backup first, and the main one only if the backup fails too.
+    try {
+      return await tryBackup();
+    } catch (e) {
+      console.warn(`[api] backup speech-to-text failed (${e.kind}); trying the main one again`);
+      return tryMain();
+    }
+  }
+  try {
+    return await tryMain();
+  } catch (e) {
+    mainDownUntil = now() + STT_SKIP_MS;
+    console.warn(`[api] speech-to-text ${providerName(main.baseUrl)} failed (${e.kind}); using the backup, ${providerName(backup.baseUrl)}`);
+    return tryBackup();
+  }
 }
 
 /** Chat completion that must return a JSON object. */

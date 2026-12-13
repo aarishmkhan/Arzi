@@ -4,8 +4,8 @@
 
 import express from 'express';
 import fs from 'node:fs';
-import { config, hasSttKey, hasLlmKey, hasTtsKey, providerName, TIMEOUTS } from './config.js';
-import { transcribeAudio, chatJSON, looksUnreliable, hasDevanagari, ProviderError, synthesizeSpeech, pingProvider } from './ai.js';
+import { config, hasSttKey, hasSttPrimary, hasSttBackup, hasLlmKey, hasTtsKey, providerName, TIMEOUTS } from './config.js';
+import { transcribeWithBackup, chatJSON, looksUnreliable, hasDevanagari, ProviderError, synthesizeSpeech, pingProvider } from './ai.js';
 import { EXTRACT_SYSTEM, TRANSLIT_SYSTEM, DRAFT_SYSTEM } from './prompts.js';
 import { maskSensitive, last4 } from '../shared/mask.js';
 import { matchBank } from '../shared/parse.js';
@@ -41,11 +41,11 @@ const fail = (res, e) => {
   res.status(status === 503 ? 502 : status).json({ error: 'provider_error', kind: e.kind || 'failed', message: e.message });
 };
 
-async function toRoman(text) {
-  if (!hasLlmKey() || !hasDevanagari(text)) return null;
+async function toRoman(text, ms = TIMEOUTS.translit) {
+  // Optional nicety: if it is slow (or there's no time left after a backup), the user simply sees the Devanagari they said.
+  if (!hasLlmKey() || !hasDevanagari(text) || ms < 1500) return null;
   try {
-    // Optional nicety: if it is slow, the user simply sees the Devanagari they said.
-    const r = await chatJSON(TRANSLIT_SYSTEM, text, { maxTokens: 600, timeoutMs: TIMEOUTS.translit });
+    const r = await chatJSON(TRANSLIT_SYSTEM, text, { maxTokens: 600, timeoutMs: ms });
     return typeof r.roman === 'string' && r.roman.trim() ? r.roman.trim() : null;
   } catch {
     return null;
@@ -64,12 +64,14 @@ apiRouter.post(
       const lang = /^[a-z]{2}$/.test(req.query.lang) ? req.query.lang : undefined;
       // The recording is only passed on to speech-to-text: it is never written to disk or kept in memory.
       res.set('Cache-Control', 'no-store');
-      const raw = await transcribeAudio(req.body, req.headers['content-type'], lang);
-      if (looksUnreliable(raw)) return res.json({ text: '', unclear: true });
+      const started = Date.now();
+      const { text: raw, used } = await transcribeWithBackup(req.body, req.headers['content-type'], lang);
+      if (looksUnreliable(raw)) return res.json({ text: '', unclear: true, stt: used });
       const masked = maskSensitive(raw);
       // Hindi (Roman) mode shows Roman script; Hindi (Devanagari) mode keeps the original.
-      const roman = lang === 'hi' && req.query.script !== 'deva' ? await toRoman(masked.text) : null;
-      res.json({ text: roman || masked.text, original: masked.text, masked: masked.found });
+      const left = Math.min(TIMEOUTS.translit, TIMEOUTS.sttBudget - (Date.now() - started));
+      const roman = lang === 'hi' && req.query.script !== 'deva' ? await toRoman(masked.text, left) : null;
+      res.json({ text: roman || masked.text, original: masked.text, masked: masked.found, stt: used });
     } catch (e) {
       fail(res, e);
     }
@@ -255,7 +257,7 @@ apiRouter.post('/speak', limit(120, 10 * 60 * 1000), express.json({ limit: '16kb
 // GET /api/check  -> can each configured provider be reached with its key, and how fast?
 // Shown on the start screen so the team knows before a judge tries the mic.
 apiRouter.get('/check', limit(30, 10 * 60 * 1000), async (_req, res) => {
-  const services = { stt: [hasSttKey(), config.stt], llm: [hasLlmKey(), config.llm], tts: [hasTtsKey(), config.tts] };
+  const services = { stt: [hasSttPrimary(), config.stt], sttBackup: [hasSttBackup(), config.sttBackup], llm: [hasLlmKey(), config.llm], tts: [hasTtsKey(), config.tts] };
   const pings = new Map(); // one request per provider + key, even if all three share it
   const out = {};
   await Promise.all(

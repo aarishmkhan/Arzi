@@ -257,7 +257,7 @@ export default function App() {
   }
 
   /** Story text (typed or transcribed) → facts → confirm cards. */
-  async function processStory(rawText, { via = 'typed' } = {}) {
+  async function processStory(rawText, { via = 'typed', stt = null } = {}) {
     const m = maskSensitive(rawText);
     if (m.found.length) {
       setMaskWarn(true);
@@ -298,6 +298,7 @@ export default function App() {
       bankCandidates: candidates,
       extractedBy: by,
       storyVia: via,
+      sttUsed: stt,
       aiNotice,
     }));
     go('confirm');
